@@ -44,7 +44,8 @@ const uploadImage = async (req, res) => {
     }
 
     // Construir URL de la imagen cargada
-    const imageUrl = `${req.protocol}://${req.get('host')}/${req.file.path}`;
+    const filePath = String(req.file.path || '').replace(/\\/g, '/');
+    const imageUrl = `${req.protocol}://${req.get('host')}/${filePath}`;
 
     // Devolver la URL de la imagen como respuesta
     res.status(200).json({ 
@@ -67,7 +68,7 @@ const uploadImages = async (req, res) => {
       }
 
       // Construir URLs de las imágenes cargadas
-      const imageUrls = req.files.map(file => `${req.protocol}://${req.get('host')}/${file.path}`);
+      const imageUrls = req.files.map(file => `${req.protocol}://${req.get('host')}/${String(file.path || '').replace(/\\/g, '/')}`);
       
       // Devolver las URLs de las imágenes como respuesta
       res.status(200).json({

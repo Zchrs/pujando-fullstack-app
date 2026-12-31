@@ -8,6 +8,7 @@ const dotenv = require('dotenv');
 
 // Configuración de Express
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app); // Crea el servidor HTTP
 
 // Cargar variables de entorno
