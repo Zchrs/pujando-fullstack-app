@@ -18,7 +18,7 @@ const groups = [
   },
   {
     title: "Pujando",
-    names: ["about", "mision", "vision", "values", "targets"],
+    names: ["about"],
   },
   { title: "Ayuda", names: ["faq", "contact", "pqrs", "coverage"] },
   { title: "Legal", names: ["tyc", "privacy policy", "data treathment"] },
