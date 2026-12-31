@@ -11,11 +11,21 @@ const v4options = {
 };
 
 const createAdmin = async (req, res) => {
+  let connection;
   try {
-    const hashedPassword = await bcrypt.hash(req.body.pass, 10);
-    const { id = uuidv4(), fullname, email, pass = hashedPassword, codeAccess } = req.body;
+    const id = req.body.id || uuidv4();
+    const fullname = String(req.body.fullname || "").trim();
+    const email = String(req.body.email || "").trim();
+    const rawPass = req.body.pass;
+    const codeAccess = String(req.body.codeAccess ?? req.body.access_code ?? "").trim();
 
-    const connection = await mysql.createConnection({
+    if (!fullname || !email || !rawPass || !codeAccess) {
+      return res.status(400).json({ error: 'Todos los campos son obligatorios' });
+    }
+
+    const pass = await bcrypt.hash(String(rawPass), 10);
+
+    connection = await mysql.createConnection({
       host: process.env.DB_HOST,
       port: Number(process.env.DB_PORT || 3306),
       user: process.env.DB_USERNAME,
@@ -30,7 +40,6 @@ const createAdmin = async (req, res) => {
     );
 
     if (emailResults[0].count > 0) {
-      await connection.end();
       return res.status(400).json({ error: 'El email ya está registrado' });
     }
 
@@ -41,12 +50,11 @@ const createAdmin = async (req, res) => {
     );
 
     if (codeResults[0].count === 0) {
-      await connection.end();
       return res.status(400).json({ error: 'Código de acceso inválido' });
     }
 
     // 3. Insertar nuevo admin
-    const [insertResult] = await connection.execute(
+    await connection.execute(
       "INSERT INTO admins (id, fullname, email, pass, codeAccess) VALUES (?, ?, ?, ?, ?)",
       [id, fullname, email, pass, codeAccess]
     );
@@ -62,8 +70,6 @@ const createAdmin = async (req, res) => {
 
     const token = generateJwtAdm(id, fullname, email, role);
 
-    await connection.end();
-
     // 5. Respuesta exitosa
     res.status(201).json({
       id,
@@ -77,11 +83,17 @@ const createAdmin = async (req, res) => {
       ID: ${id}
       Email: ${email}
       Nombre: ${fullname}
-      Token: ${token}
       Rol: ${role}`);
   } catch (error) {
     console.error('Error en createAdmin:', error);
-    res.status(500).json({ error: 'Error al crear el admin' });
+    res.status(500).json({
+      error: 'Error al crear el admin',
+      details: error.sqlMessage || error.message,
+    });
+  } finally {
+    if (connection) {
+      await connection.end().catch(() => {});
+    }
   }
 };
 
@@ -107,8 +119,11 @@ const loginUserAdmin = async (req, res) => {
         }
 
         const admin = results[0];
+        const validPassword = typeof admin.pass === 'string' && admin.pass.startsWith('$2')
+          ? await bcrypt.compare(String(pass || ''), admin.pass)
+          : admin.pass === pass;
 
-        if (admin.pass !== pass) {
+        if (!validPassword) {
             await connection.end();
             return res.status(400).json({ error: "Contraseña incorrecta." });
         }
