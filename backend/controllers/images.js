@@ -5,9 +5,9 @@ const fs = require('fs');
 // const busboy = require('busboy');
 
 // Configuración de almacenamiento
+const uploadDir = path.join(__dirname, '../uploads');
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = 'uploads/';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -44,8 +44,8 @@ const uploadImage = async (req, res) => {
     }
 
     // Construir URL de la imagen cargada
-    const filePath = String(req.file.path || '').replace(/\\/g, '/');
-    const imageUrl = `${req.protocol}://${req.get('host')}/${filePath}`;
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+    const imageUrl = `${proto}://${req.get('host')}/uploads/${req.file.filename}`;
 
     // Devolver la URL de la imagen como respuesta
     res.status(200).json({ 
@@ -68,7 +68,8 @@ const uploadImages = async (req, res) => {
       }
 
       // Construir URLs de las imágenes cargadas
-      const imageUrls = req.files.map(file => `${req.protocol}://${req.get('host')}/${String(file.path || '').replace(/\\/g, '/')}`);
+      const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+      const imageUrls = req.files.map(file => `${proto}://${req.get('host')}/uploads/${file.filename}`);
       
       // Devolver las URLs de las imágenes como respuesta
       res.status(200).json({
