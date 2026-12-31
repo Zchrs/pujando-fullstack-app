@@ -1,0 +1,544 @@
+const { pool } = require("../database/config");
+const { formatCOP } = require("./auctionsStore");
+const { withPlan, publicAuction, newAuction, bidCost, highestFromTotal } = require("./bidPlan");
+const { freePositions, quotePositions, occupiedPositions, releaseInactive } = require("./bidSlots");
+const { randomUUID, randomBytes } = require("crypto");
+const bcrypt = require("bcrypt");
+const { sendMail } = require("../services/mail.service");
+
+const decode = row => typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+const paymentRow = row => ({ ...row, guestDetails: row.guestDetails ? JSON.parse(row.guestDetails) : null });
+function fail(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  throw error;
+}
+async function highestBids(connection, auctions, id) {
+  const plans = new Map(auctions.map(a => [Number(a.id), withPlan(a).plan]));
+  const where = "status = 'confirmed'" + (id == null ? "" : " AND auction_id = ?");
+  const args = id == null ? [] : [id];
+  const [totals] = await connection.query(
+    "SELECT auction_id, MAX(highest_bid) AS highest FROM auction_bid_reservations WHERE " + where + " GROUP BY auction_id", args
+  );
+  const highest = new Map(totals.map(row => [Number(row.auction_id), Number(row.highest) || 0]));
+  const [legacy] = await connection.query(
+    "SELECT auction_id, quantity, cost FROM auction_bid_reservations WHERE " + where + " AND highest_bid IS NULL", args
+  );
+  for (const row of legacy) {
+    const key = Number(row.auction_id), plan = plans.get(key);
+    const value = row.quantity === 1 ? Number(row.cost) : plan && highestFromTotal(plan, row.quantity, row.cost);
+    if (value != null) highest.set(key, Math.max(highest.get(key) || 0, value));
+  }
+  return highest;
+}
+async function list() {
+  const [rows] = await pool.query("SELECT payload, id FROM auctions ORDER BY id DESC");
+  const [counts] = await pool.query(
+    "SELECT auction_id, SUM(quantity) AS n FROM auction_bid_reservations WHERE status IN ('pending','review') AND expires_at > NOW() GROUP BY auction_id"
+  );
+  const reserved = new Map(counts.map(r => [Number(r.auction_id), Number(r.n)]));
+  const auctions = rows.map(row => ({ ...decode(row), id: Number(row.id) }));
+  const highest = await highestBids(pool, auctions);
+  const [slots] = await pool.query(
+    "SELECT s.auction_id, s.slot_index FROM auction_bid_slots s JOIN auction_bid_reservations r ON r.id = s.reservation_id WHERE r.status = 'confirmed' OR (r.status IN ('pending','review') AND r.expires_at > NOW())"
+  );
+  const occupied = new Map();
+  for (const slot of slots) {
+    const id = Number(slot.auction_id);
+    if (!occupied.has(id)) occupied.set(id, []);
+    occupied.get(id).push(Number(slot.slot_index));
+  }
+  return auctions.map(a => slotView(a, reserved.get(a.id) || 0, highest.get(a.id), occupied.get(a.id) || []));
+}
+function slotView(auction, reserved, highest, occupied) {
+  const view = publicAuction(auction, reserved);
+  const next = freePositions(view.plan.totalBids, occupied, 1);
+  return { ...view, highestBid: highest || null, nextBidCost: next ? bidCost(view.plan, next[0]) : null };
+}
+async function get(id) {
+  const [rows] = await pool.execute("SELECT payload, id FROM auctions WHERE id = ?", [id]);
+  if (!rows.length) return null;
+  const [counts] = await pool.execute(
+    "SELECT COALESCE(SUM(quantity), 0) AS n FROM auction_bid_reservations WHERE auction_id = ? AND status IN ('pending','review') AND expires_at > NOW()", [id]
+  );
+  const auction = { ...decode(rows[0]), id: Number(rows[0].id) };
+  const highest = await highestBids(pool, [auction], id);
+  return slotView(auction, Number(counts[0].n), highest.get(auction.id), await occupiedPositions(pool, id));
+}
+async function quote(id, quantity) {
+  const [rows] = await pool.execute("SELECT payload FROM auctions WHERE id = ?", [id]);
+  if (!rows.length) return null;
+  const auction = withPlan(decode(rows[0]));
+  if (auction.status !== "open") return null;
+  const positions = freePositions(auction.plan.totalBids, await occupiedPositions(pool, id), quantity);
+  return quotePositions(auction.plan, positions);
+}
+async function create(input) {
+  const auction = newAuction(input);
+  const [result] = await pool.execute(
+    "INSERT INTO auctions (title, category, payload, numeric_price) VALUES (?, ?, ?, ?)",
+    [auction.title, auction.category, JSON.stringify(auction), auction.numericPrice]
+  );
+  auction.id = result.insertId;
+  await pool.execute("UPDATE auctions SET payload = ? WHERE id = ?", [JSON.stringify(auction), auction.id]);
+  return publicAuction(auction);
+}
+async function transaction(id, operation) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute("SELECT payload FROM auctions WHERE id = ? FOR UPDATE", [id]);
+    if (!rows.length) fail("Subasta no encontrada.", 404);
+    const auction = withPlan(decode(rows[0]));
+    auction.id = Number(id);
+    await connection.execute(
+      "UPDATE auction_bid_reservations SET status = 'expired' WHERE auction_id = ? AND status IN ('pending','review') AND expires_at <= NOW()", [id]
+    );
+    await releaseInactive(connection, id);
+    const result = await operation(connection, auction);
+    await releaseInactive(connection, id);
+    const [counts] = await connection.execute(
+      "SELECT COALESCE(SUM(quantity), 0) AS n FROM auction_bid_reservations WHERE auction_id = ? AND status IN ('pending','review') AND expires_at > NOW()", [id]
+    );
+    const highest = await highestBids(connection, [auction], id);
+    const view = slotView(auction, Number(counts[0].n), highest.get(Number(id)), await occupiedPositions(connection, id));
+    await connection.commit();
+    return { ...result, auction: view };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+async function update(id, input) {
+  return transaction(id, async (connection, auction) => {
+    const [rows] = await connection.execute("SELECT COUNT(*) AS n FROM auction_bid_reservations WHERE auction_id = ? AND status IN ('pending','review','confirmed')", [id]);
+    const locked = Number(rows[0].n) > 0 || (auction.soldBids || 0) > 0;
+    const keys = ["articlePrice", "minCost", "maxCost", "minPercent", "maxPercent"];
+    const changedTerms = keys.some(key => input[key] != null && Number(auction.plan[key]) !== Number(input[key]));
+    if (locked && changedTerms)
+      fail("No se pueden cambiar las condiciones económicas de una subasta con pujas o reservas activas.", 409);
+
+    const effectiveInput = locked
+      ? { ...input, ...Object.fromEntries(keys.map(k => [k, auction.plan[k]])) }
+      : input;
+    const edited = newAuction(effectiveInput);
+    const nextImages = edited.images.length ? edited.images : (auction.images || []);
+    const nextImage = edited.image || auction.image;
+    Object.assign(auction, {
+      title: edited.title,
+      name: edited.title,
+      category: edited.category,
+      description: edited.description,
+      image: nextImage,
+      images: nextImages,
+    });
+    if (!locked) {
+      Object.assign(auction, {
+        plan: edited.plan,
+        initialPrice: edited.initialPrice,
+        numericPrice: edited.numericPrice,
+        price: edited.price,
+        currentPrice: edited.currentPrice,
+      });
+    }
+    await connection.execute("UPDATE auctions SET title = ?, category = ?, payload = ?, numeric_price = ? WHERE id = ?",
+      [auction.title, auction.category, JSON.stringify(auction), auction.numericPrice, id]);
+    return {};
+  });
+}
+async function reserve(id, userId, quantity = 1, expectedTotal, guest = null) {
+  return transaction(id, async (connection, auction) => {
+    if (auction.status !== "open") fail("No hay pujas disponibles.", 409);
+    const positions = freePositions(auction.plan.totalBids, await occupiedPositions(connection, id), quantity);
+    const quote = quotePositions(auction.plan, positions);
+    if (!quote) fail("La cantidad solicitada no está disponible.", 409);
+    if (expectedTotal != null && expectedTotal !== quote.total) fail("El precio cambió. Revisa el nuevo total antes de reservar.", 409);
+    const reservation = { id: randomUUID(), cost: quote.total, quantity, costs: quote.costs, status: "pending" };
+    await connection.execute(
+      "INSERT INTO auction_bid_reservations (id, auction_id, user_id, cost, quantity, guest_details, highest_bid, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', DATE_ADD(NOW(), INTERVAL ? MINUTE))",
+      [reservation.id, id, guest ? "guest:" + randomUUID() : userId, reservation.cost, quantity,
+        guest ? JSON.stringify(guest) : null, quote.costs[quantity - 1], guest ? 5 : 2]
+    );
+    await connection.query("INSERT INTO auction_bid_slots (auction_id, slot_index, reservation_id, unit_cost) VALUES ?",
+      [positions.map((position, i) => [id, position, reservation.id, quote.costs[i]])]);
+    const [expiry] = await connection.execute("SELECT expires_at FROM auction_bid_reservations WHERE id = ?", [reservation.id]);
+    reservation.expiresAt = expiry[0].expires_at;
+    return { reservation };
+  });
+}
+async function computeAuctionWinner(connection, auctionId) {
+  const [rows] = await connection.execute(
+    "SELECT user_id, quantity, guest_details, COALESCE(resolved_at, created_at) AS paid_at FROM auction_bid_reservations WHERE auction_id = ? AND status = 'confirmed' ORDER BY paid_at ASC, id ASC",
+    [auctionId]
+  );
+  if (!rows.length) return null;
+  const totals = new Map();
+  for (const row of rows) {
+    const guest = row.guest_details ? (typeof row.guest_details === "string" ? JSON.parse(row.guest_details) : row.guest_details) : null;
+    const email = guest?.email ? String(guest.email).trim().toLowerCase() : null;
+    const key = guest ? `guest:${email || row.user_id}` : `user:${row.user_id}`;
+    const current = totals.get(key) || {
+      key,
+      userId: guest ? null : row.user_id,
+      guest,
+      totalBids: 0,
+      lastPaidAt: row.paid_at,
+    };
+    current.totalBids += Number(row.quantity || 0);
+    current.lastPaidAt = row.paid_at;
+    totals.set(key, current);
+  }
+  let best = null;
+  for (const entry of totals.values()) {
+    if (!best || entry.totalBids > best.totalBids) {
+      best = entry;
+    }
+  }
+  return best;
+}
+
+async function applyConfirmedPurchase(connection, auction, entry) {
+  if ((auction.soldBids || 0) + entry.quantity > auction.plan.totalBids) return false;
+  auction.soldBids = (auction.soldBids || 0) + entry.quantity;
+  auction.bids = (auction.bids || 0) + entry.quantity;
+  auction.numericPrice += Number(entry.cost);
+  auction.price = auction.currentPrice = formatCOP(auction.numericPrice);
+  if (auction.soldBids === auction.plan.totalBids) auction.status = "closed";
+  return true;
+}
+
+async function refreshAuctionWinner(connection, auction) {
+  const winner = await computeAuctionWinner(connection, auction.id);
+  if (winner) {
+    auction.winnerKey = winner.key;
+    auction.winnerId = winner.userId || winner.key;
+    auction.winnerBids = winner.totalBids;
+    auction.lastBidderId = winner.userId || winner.key;
+  }
+}
+async function ensureGuestAccount(connection, entry) {
+  if (!entry?.guest_details) return null;
+  let guest;
+  try {
+    guest = typeof entry.guest_details === "string" ? JSON.parse(entry.guest_details) : entry.guest_details;
+  } catch {
+    return null;
+  }
+  const email = String(guest?.email || "").trim().toLowerCase();
+  if (!email) return null;
+
+  const [existing] = await connection.execute("SELECT id FROM users WHERE LOWER(email) = ?", [email]);
+  if (existing.length) {
+    const existingId = existing[0].id;
+    await connection.execute("UPDATE auction_bid_reservations SET user_id = ? WHERE id = ?", [existingId, entry.id]);
+    return { userId: existingId, created: false, email, name: guest.name || "", lastname: guest.lastname || "" };
+  }
+
+  const userId = randomUUID();
+  const plainPassword = randomBytes(8).toString("base64url").slice(0, 10);
+  const hashedPassword = await bcrypt.hash(plainPassword, 10);
+  await connection.execute(
+    "INSERT INTO users (id, name, lastname, phone, email, role, password, isVerified) VALUES (?, ?, ?, ?, ?, 'user', ?, TRUE)",
+    [userId, String(guest.name || "").trim(), String(guest.lastname || "").trim(), String(guest.phone || "").trim(), email, hashedPassword]
+  );
+  await connection.execute("UPDATE auction_bid_reservations SET user_id = ? WHERE id = ?", [userId, entry.id]);
+  return { userId, created: true, email, name: guest.name || "", lastname: guest.lastname || "", password: plainPassword };
+}
+
+async function notifyGuestCredentials(guestAccount, auctionTitle) {
+  if (!guestAccount?.created || !guestAccount.email || !guestAccount.password) return;
+  const frontBase = (process.env.VITE_APP_FRONT_URL || "http://localhost:5173/").replace(/\/+$/, "");
+  const loginUrl = `${frontBase}/#/auth/client/login`;
+  try {
+    await sendMail({
+      to: guestAccount.email,
+      subject: "Tu acceso al panel de cliente - Pujando",
+      html: `
+        <h2>¡Bienvenido a Pujando, ${guestAccount.name || "cliente"}!</h2>
+        <p>Tu compra de pujas para <strong>${auctionTitle || "tu subasta"}</strong> fue confirmada.</p>
+        <p>Hemos creado tu cuenta para que ingreses al panel de cliente, consultes tus pujas y publiques tu testimonio si resultas ganador:</p>
+        <ul>
+          <li><strong>Correo:</strong> ${guestAccount.email}</li>
+          <li><strong>Contraseña temporal:</strong> <code>${guestAccount.password}</code></li>
+        </ul>
+        <p><a href="${loginUrl}">Iniciar sesión en Pujando</a></p>
+        <p>Te recomendamos cambiar esta contraseña desde <strong>Mi perfil</strong> una vez ingreses.</p>
+      `,
+    });
+  } catch (error) {
+    console.error("No se pudo enviar el correo con la contraseña al invitado:", error.message);
+  }
+}
+
+async function boldCheckout(id, userId) {
+  const [rows] = await pool.execute(
+    "SELECT id, cost, user_id, guest_details FROM auction_bid_reservations WHERE id = ? AND status = 'pending' AND expires_at > NOW()", [id]);
+  const row = rows[0];
+  if (!row || (userId === null ? !row.guest_details : String(row.user_id) !== String(userId))) fail("Reserva no disponible.", 404);
+  return row;
+}
+async function reservationStatus(id, userId) {
+  const [rows] = await pool.execute(
+    "SELECT id, auction_id, user_id, guest_details, status FROM auction_bid_reservations WHERE id = ?", [id]);
+  const row = rows[0];
+  if (!row || (userId === null ? !row.guest_details : String(row.user_id) !== String(userId))) fail("Reserva no encontrada.", 404);
+  const auction = row.status === "confirmed" ? await get(row.auction_id) : null;
+  return { status: row.status, auction };
+}
+async function changeReservation(reservationId, userId, action, reference) {
+  const [rows] = await pool.execute("SELECT auction_id FROM auction_bid_reservations WHERE id = ?", [reservationId]);
+  if (!rows.length) fail("Reserva no encontrada.", 404);
+  return transaction(rows[0].auction_id, async (connection, auction) => {
+    const [entries] = await connection.execute("SELECT * FROM auction_bid_reservations WHERE id = ? FOR UPDATE", [reservationId]);
+    const entry = entries[0];
+    if (action === "submit" || action === "cancel") {
+      if (userId === null ? !entry.guest_details : String(entry.user_id) !== String(userId)) fail("Reserva no encontrada.", 404);
+      if (entry.status !== "pending") fail("La reserva ya no está disponible.", 409);
+      if (action === "submit") {
+        const ref = String(reference || "").trim();
+        if (!ref || ref.length > 150) fail("Ingresa una referencia de pago válida.");
+        await connection.execute(
+          "UPDATE auction_bid_reservations SET status = 'review', payment_reference = ?, expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE id = ?",
+          [ref, reservationId]
+        );
+      } else await connection.execute("UPDATE auction_bid_reservations SET status = 'cancelled' WHERE id = ?", [reservationId]);
+    } else {
+      if (entry.status !== "review") fail("El pago ya fue resuelto o venció.", 409);
+      let guestAccount = null;
+      if (action === "confirm") {
+        const applied = await applyConfirmedPurchase(connection, auction, entry);
+        if (!applied) fail("La subasta ya cerró.", 409);
+        guestAccount = await ensureGuestAccount(connection, entry);
+      }
+      await connection.execute("UPDATE auction_bid_reservations SET status = ?, resolved_at = NOW() WHERE id = ?",
+        [action === "confirm" ? "confirmed" : "rejected", reservationId]);
+      if (action === "confirm") {
+        await refreshAuctionWinner(connection, auction);
+        await connection.execute("UPDATE auctions SET payload = ?, numeric_price = ? WHERE id = ?",
+          [JSON.stringify(auction), auction.numericPrice, auction.id]);
+        await connection.execute("INSERT INTO auction_bids (auction_id, amount) VALUES (?, ?)", [auction.id, auction.numericPrice]);
+      }
+      return { recipientId: guestAccount?.userId || (entry.guest_details ? null : entry.user_id), guestAccount };
+    }
+    return { recipientId: entry.guest_details ? null : entry.user_id };
+  });
+}
+async function resolveBoldWebhook(orderId, action, paymentReference) {
+  const [rows] = await pool.execute("SELECT auction_id FROM auction_bid_reservations WHERE id = ?", [orderId]);
+  if (!rows.length) return { found: false };
+  return transaction(rows[0].auction_id, async (connection, auction) => {
+    const [entries] = await connection.execute("SELECT * FROM auction_bid_reservations WHERE id = ? FOR UPDATE", [orderId]);
+    const entry = entries[0];
+    if (!entry) return { found: false };
+    const recipientId = entry.guest_details ? null : entry.user_id;
+    const targetStatus = action === "confirm" ? "confirmed" : "rejected";
+    if (entry.status === targetStatus) {
+      return { found: true, alreadyResolved: true, status: entry.status, recipientId };
+    }
+    if (entry.status !== "pending" && entry.status !== "review") {
+      return { found: true, alreadyResolved: true, status: entry.status, recipientId };
+    }
+    let finalStatus = targetStatus;
+    let guestAccount = null;
+    if (action === "confirm") {
+      const applied = await applyConfirmedPurchase(connection, auction, entry);
+      if (!applied) finalStatus = "rejected";
+      else guestAccount = await ensureGuestAccount(connection, entry);
+    }
+    await connection.execute(
+      "UPDATE auction_bid_reservations SET status = ?, payment_reference = COALESCE(NULLIF(?, ''), payment_reference), resolved_at = NOW() WHERE id = ?",
+      [finalStatus, paymentReference ? String(paymentReference).slice(0, 150) : null, orderId]
+    );
+    if (finalStatus === "confirmed") {
+      await refreshAuctionWinner(connection, auction);
+      await connection.execute(
+        "UPDATE auctions SET payload = ?, numeric_price = ? WHERE id = ?",
+        [JSON.stringify(auction), auction.numericPrice, auction.id]
+      );
+      await connection.execute("INSERT INTO auction_bids (auction_id, amount) VALUES (?, ?)", [auction.id, auction.numericPrice]);
+    }
+    return { found: true, alreadyResolved: false, status: finalStatus, recipientId: guestAccount?.userId || recipientId, guestAccount };
+  });
+}
+async function reviews() {
+  const [rows] = await pool.query(
+    "SELECT id, auction_id AS auctionId, user_id AS userId, cost, quantity, guest_details AS guestDetails, payment_reference AS paymentReference FROM auction_bid_reservations WHERE status = 'review' AND expires_at > NOW() ORDER BY created_at"
+  );
+  return rows.map(paymentRow);
+}
+async function recentSales() {
+  const [[totals], [rows]] = await Promise.all([
+    pool.query("SELECT COALESCE(SUM(quantity), 0) AS total FROM auction_bid_reservations WHERE status = 'confirmed'"),
+    pool.query(
+      "SELECT r.id, r.auction_id AS auctionId, r.quantity, COALESCE(r.resolved_at, r.created_at) AS soldAt, a.title FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.status = 'confirmed' ORDER BY COALESCE(r.resolved_at, r.created_at) DESC, r.id DESC LIMIT 5"
+    )
+  ]);
+  return { totalSoldBids: Number(totals[0].total), activities: rows };
+}
+async function paymentHistory(status) {
+  const list = Array.isArray(status) ? status : [status];
+  const placeholders = list.map(() => "?").join(",");
+  const [rows] = await pool.execute(
+    `SELECT r.id, r.auction_id AS auctionId, a.title, r.user_id AS userId, r.cost, r.quantity, r.guest_details AS guestDetails, r.payment_reference AS paymentReference, r.status, r.created_at AS createdAt FROM auction_bid_reservations r LEFT JOIN auctions a ON a.id = r.auction_id WHERE r.status IN (${placeholders}) AND (r.status <> 'review' OR r.expires_at > NOW()) ORDER BY r.created_at DESC LIMIT 200`,
+    list
+  );
+  return rows.map(paymentRow);
+}
+async function allPayments(page) {
+  const pageSize = 20;
+  const [countRows] = await pool.query("SELECT COUNT(*) AS total FROM auction_bid_reservations");
+  const total = Number(countRows[0].total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const [payments] = await pool.query(
+    "SELECT r.id, r.auction_id AS auctionId, a.title, r.user_id AS userId, r.cost, r.quantity, r.guest_details AS guestDetails, r.payment_reference AS paymentReference, r.status, r.created_at AS createdAt FROM auction_bid_reservations r LEFT JOIN auctions a ON a.id = r.auction_id ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
+    [pageSize, (currentPage - 1) * pageSize]
+  );
+  return { payments: payments.map(paymentRow), pagination: { page: currentPage, pageSize, total, totalPages } };
+}
+async function closed() {
+  const [rows] = await pool.query("SELECT id, payload FROM auctions ORDER BY id DESC");
+  const closedAuctions = rows.map(row => ({ ...decode(row), id: Number(row.id) })).filter(a => a.status === "closed");
+  const results = [];
+  for (const a of closedAuctions) {
+    const winner = await computeAuctionWinner(pool, a.id);
+    results.push({
+      id: a.id,
+      title: a.title,
+      winnerId: winner ? (winner.userId || winner.key) : a.lastBidderId,
+      winnerBids: winner ? winner.totalBids : (a.winnerBids || 0),
+      finalPrice: a.numericPrice,
+    });
+  }
+  return results;
+}
+async function userActivity(userId) {
+  const [totals] = await pool.execute(
+    "SELECT COALESCE(SUM(quantity), 0) AS bids, COUNT(DISTINCT auction_id) AS auctions FROM auction_bid_reservations WHERE user_id = ? AND status = 'confirmed'", [userId]
+  );
+  const [participated] = await pool.execute(
+    "SELECT DISTINCT a.id, a.payload FROM auctions a JOIN auction_bid_reservations r ON r.auction_id = a.id WHERE r.user_id = ? AND r.status = 'confirmed'", [userId]
+  );
+  const [recent] = await pool.execute(
+    "SELECT r.id, r.auction_id AS auctionId, r.cost, r.quantity, r.created_at AS createdAt, a.payload FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.user_id = ? AND r.status = 'confirmed' ORDER BY r.created_at DESC LIMIT 50", [userId]
+  );
+  const [daily] = await pool.execute(
+    "SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, SUM(quantity) AS count FROM auction_bid_reservations WHERE user_id = ? AND status = 'confirmed' AND created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY DATE(created_at) ORDER BY day", [userId]
+  );
+  const [userAuctionTotals] = await pool.execute(
+    "SELECT auction_id, COALESCE(SUM(quantity), 0) AS total, COALESCE(SUM(cost), 0) AS totalCost FROM auction_bid_reservations WHERE user_id = ? AND status = 'confirmed' GROUP BY auction_id",
+    [userId]
+  );
+  const [rejectedRows] = await pool.execute(
+    "SELECT r.id, r.auction_id AS auctionId, r.cost, r.quantity, r.payment_reference AS paymentReference, r.created_at AS createdAt, a.payload FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.user_id = ? AND r.status = 'rejected' ORDER BY r.created_at DESC LIMIT 50",
+    [userId]
+  );
+  const userBidsMap = new Map(userAuctionTotals.map(r => [Number(r.auction_id), Number(r.total)]));
+  const userCostMap = new Map(userAuctionTotals.map(r => [Number(r.auction_id), Number(r.totalCost)]));
+  const winnerMap = new Map();
+  for (const row of participated) {
+    const a = decode(row);
+    const winner = await computeAuctionWinner(pool, row.id);
+    winnerMap.set(Number(row.id), winner?.userId != null ? String(winner.userId) : String(a.winnerId || a.lastBidderId || ""));
+  }
+  const myAuctions = participated.map(row => {
+    const a = decode(row);
+    const aId = Number(row.id);
+    const isLeading = winnerMap.get(aId) === String(userId);
+    const userBids = userBidsMap.get(aId) || 0;
+    const totalCost = userCostMap.get(aId) || 0;
+    const standingText = a.status === "closed"
+      ? (isLeading ? `Ganaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}` : `Participaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}`)
+      : (isLeading
+        ? `Vas ganando la subasta con tus ${userBids} ${userBids === 1 ? "puja" : "pujas"}`
+        : "Alguien te va ganando la subasta. Puja ahora y recupera el primer lugar.");
+    return {
+      id: aId,
+      auctionId: aId,
+      title: a.title,
+      category: a.category,
+      image: a.image,
+      img: a.img,
+      userBids,
+      totalCost,
+      isLeading,
+      standingText,
+      status: a.status === "closed" ? (isLeading ? "Ganada" : "Perdida") : "En curso",
+    };
+  });
+  return {
+    bids: Number(totals[0].bids), auctions: Number(totals[0].auctions),
+    wins: myAuctions.filter(a => a.status === "Ganada").length,
+    myAuctions: {
+      inProgress: myAuctions.filter(a => a.status === "En curso"),
+      won: myAuctions.filter(a => a.status === "Ganada"),
+      lost: myAuctions.filter(a => a.status === "Perdida"),
+      rejected: rejectedRows.map(row => {
+        const a = decode(row);
+        return {
+          id: row.id,
+          auctionId: row.auctionId,
+          title: a.title,
+          category: a.category,
+          image: a.image,
+          img: a.img,
+          userBids: row.quantity,
+          totalCost: Number(row.cost),
+          paymentReference: row.paymentReference,
+          createdAt: row.createdAt,
+          status: "Rechazada",
+        };
+      }),
+    },
+    recent: recent.map(row => {
+      const a = decode(row);
+      const aId = Number(row.auctionId);
+      const isLeading = winnerMap.get(aId) === String(userId);
+      const userBids = userBidsMap.get(aId) || Number(row.quantity || 0);
+      const standingText = isLeading
+        ? `Vas ganando la subasta con tus ${userBids} ${userBids === 1 ? "puja" : "pujas"}`
+        : "Alguien te va ganando la subasta. Puja ahora y recupera tu artículo.";
+      return { id: row.id, auctionId: row.auctionId, cost: Number(row.cost), quantity: row.quantity, createdAt: row.createdAt,
+        title: a.title, category: a.category, image: a.image, img: a.img,
+        userBids, isLeading, standingText,
+        status: a.status === "closed" ? (isLeading ? "Ganada" : "Finalizada") : "Activa" };
+    }),
+    daily: daily.map(row => ({ day: row.day, count: Number(row.count) }))
+  };
+}
+async function adminOverview() {
+  const [auctions, pending, users, daily, statusTotals, dailyByStatus] = await Promise.all([
+    list(), reviews(), pool.query("SELECT COUNT(*) AS total FROM users").then(([rows]) => rows[0]),
+    pool.query("SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, SUM(quantity) AS total FROM auction_bid_reservations WHERE status = 'confirmed' AND created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY DATE(created_at) ORDER BY day").then(([rows]) => rows),
+    pool.query("SELECT status, COUNT(*) AS transactions, COALESCE(SUM(quantity), 0) AS bids, COALESCE(SUM(cost), 0) AS amount FROM auction_bid_reservations GROUP BY status").then(([rows]) => rows),
+    pool.query("SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, status, COUNT(*) AS transactions, COALESCE(SUM(quantity), 0) AS bids, COALESCE(SUM(cost), 0) AS amount FROM auction_bid_reservations WHERE created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY DATE(created_at), status ORDER BY day").then(([rows]) => rows)
+  ]);
+  const byId = new Map(auctions.map(a => [Number(a.id), a]));
+  const categories = new Map();
+  for (const auction of auctions) categories.set(auction.category, (categories.get(auction.category) || 0) + 1);
+  return {
+    active: auctions.filter(a => a.status === "open").length,
+    closed: auctions.filter(a => a.status === "closed").length,
+    pending: pending.length, clients: Number(users.total),
+    categories: [...categories].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+    daily: daily.map(d => ({ day: d.day, count: Number(d.total) })),
+    bidTransactionsByStatus: statusTotals.map(row => ({
+      status: row.status,
+      transactions: Number(row.transactions),
+      bids: Number(row.bids),
+      amount: Number(row.amount)
+    })),
+    dailyTransactions: dailyByStatus.map(row => ({
+      day: row.day,
+      status: row.status,
+      transactions: Number(row.transactions),
+      bids: Number(row.bids),
+      amount: Number(row.amount)
+    })),
+    reviews: pending.slice(0, 5).map(r => ({ id: r.id, auctionId: r.auctionId,
+      title: byId.get(Number(r.auctionId))?.title || "Subasta #" + r.auctionId, cost: Number(r.cost) })),
+    recent: auctions.slice(0, 6).map(a => ({ id: a.id, title: a.title, category: a.category,
+      sold: a.soldBids || 0, total: a.plan.totalBids, status: a.status }))
+  };
+}
+module.exports = { list, get, quote, create, update, reserve, boldCheckout, reservationStatus, changeReservation, resolveBoldWebhook, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };
