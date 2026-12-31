@@ -230,13 +230,15 @@ export const MultiDropZone = ({ id, setImages, name, type, maxFiles = 10, onStat
   };
 
   const uploadToHostinger = async (files) => {
-  // Detectar entorno
+  const apiBase = (
+    import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api"
+  ).replace(/\/$/, "");
   const isProduction = import.meta.env.MODE === 'production';
 
   // URLs según entorno
   const UPLOAD_URL = isProduction
-    ? import.meta.env.VITE_APP_API_HOSTINGER_UPLOAD_URL // producción
-    : import.meta.env.VITE_APP_API_UPLOAD_IMAGES_AUCTIONS_URL; // desarrollo
+    ? `${apiBase}/images/images/multiple`
+    : (import.meta.env.VITE_APP_API_UPLOAD_IMAGES_AUCTIONS_URL || `${apiBase}/images/images/multiple`);
 
   const formData = new FormData();
   files.forEach((file, index) => {

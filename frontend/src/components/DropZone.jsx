@@ -185,14 +185,15 @@ export const DropZone = ({ name, type, id, setImage }) => {
   };
 
   const uploadToHostinger = async (file) => {
-
-      // Detectar entorno
+  const apiBase = (
+    import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api"
+  ).replace(/\/$/, "");
   const isProduction = import.meta.env.MODE === 'production';
 
   // URLs según entorno
   const UPLOAD_URL = isProduction
-    ? import.meta.env.VITE_APP_API_HOSTINGER_UPLOAD_URL // producción
-    : import.meta.env.VITE_APP_API_UPLOAD_IMAGE_AUCTIONS_URL; // desarrollo
+    ? `${apiBase}/images/images/single`
+    : (import.meta.env.VITE_APP_API_UPLOAD_IMAGE_AUCTIONS_URL || `${apiBase}/images/images/single`);
 
     const formData = new FormData();
     formData.append('image', file);
