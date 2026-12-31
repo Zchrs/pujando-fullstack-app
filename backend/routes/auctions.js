@@ -1,6 +1,4 @@
 const { Router } = require("express");
-const { auctions } = require("../data/auctionsStore");
-const { publicAuction } = require("../data/bidPlan");
 const { validateJwt, validateJwtAdmin } = require("../middlewares/validate-jwt");
 const { publish } = require("../services/workspaceEvents");
 const { boldEnabled, createPaymentLink } = require("../services/boldPayments");
@@ -20,7 +18,7 @@ function databaseRequired(req, res, next) {
   next();
 }
 router.get("/", route(async (req, res) => {
-  let list = repository ? await repository.list() : auctions.map(a => publicAuction(a));
+  let list = repository ? await repository.list() : [];
   if (req.query.category) list = list.filter(a => a.category.toLowerCase() === String(req.query.category).toLowerCase());
   if (req.query.q) {
     const term = String(req.query.q).toLowerCase();
