@@ -1064,8 +1064,14 @@ export const useForm = (initialForm, validateForm) => {
         200
       );
     } catch (error) {
-      console.log(error.response.data);
-      alert(`${error.response.data}`);
+      setLoading(false);
+      const data = error?.response?.data;
+      const message =
+        (typeof data === "string" ? data : data?.error || data?.message) ||
+        error?.message ||
+        "Error al crear el admin";
+      console.log(data || error);
+      alert(message);
       return;
     }
     setLoading(false);
