@@ -14,11 +14,13 @@ const API_BASE =
 export const AuctionSection = ({ category, onBidSuccess }) => {
   const version = useRealtimeVersion();
   const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [bidItemId, setBidItemId] = useState(null);
   const bidItem = items.find((it) => it.id === bidItemId) || null;
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     const url = category
       ? `${API_BASE}/auctions?category=${encodeURIComponent(category)}`
       : `${API_BASE}/auctions`;
@@ -33,6 +35,11 @@ export const AuctionSection = ({ category, onBidSuccess }) => {
       .catch(() => {
         if (active) {
           setItems([]);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
         }
       });
 
@@ -96,11 +103,26 @@ export const AuctionSection = ({ category, onBidSuccess }) => {
           </svg>
         </Link>
       </div>
-      {shown.length === 0 ? (
+      {!loading && shown.length === 0 ? (
         <div className="pj-empty">
-          <div className="pj-empty__title">Sin subastas activas</div>
+          <div className="pj-empty__icon" aria-hidden="true">
+            <svg
+              width="44"
+              height="44"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round">
+              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+              <path d="m3.3 7 8.7 5 8.7-5" />
+              <path d="M12 22V12" />
+            </svg>
+          </div>
+          <div className="pj-empty__title">Aún no hay subastas</div>
           <div className="pj-empty__text">
-            No hay productos disponibles en esta categoría.
+            Cuando se publiquen nuevas subastas aparecerán aquí.
           </div>
         </div>
       ) : (
@@ -161,6 +183,38 @@ const SectionWrapper = styled.section`
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 14px;
+  }
+  .pj-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 44px 20px;
+    border-radius: 14px;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+    gap: 10px;
+  }
+  .pj-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: rgba(255, 193, 7, 0.1);
+    color: #FFC107;
+    margin-bottom: 4px;
+  }
+  .pj-empty__title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+  .pj-empty__text {
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, 0.65);
   }
   @media (max-width: 1200px) {
     .section-grid {
