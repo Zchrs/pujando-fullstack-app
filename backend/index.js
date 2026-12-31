@@ -22,6 +22,11 @@ let corsOptions;
 if (process.env.NODE_ENV === 'production') {
   corsOptions = {
     origin: [
+      'https://pujando.co',
+      'https://www.pujando.co',
+      'https://admin.pujando.co',
+      'https://www.admin.pujando.co',
+      'https://api.pujando.co',
       'https://gavicinmobiliaria.com',
       'https://www.gavicinmobiliaria.com',
       'https://admin.gavicinmobiliaria.com',
