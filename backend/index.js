@@ -16,6 +16,9 @@ if (process.env.NODE_ENV === 'production') {
 } else {
   dotenv.config({ path: '.env.development' });
 }
+if (!process.env.PROJECT_DATABASE && process.env.DB_HOST) {
+  process.env.PROJECT_DATABASE = '1';
+}
 
 // Configuración de CORS para Express
 let corsOptions;
