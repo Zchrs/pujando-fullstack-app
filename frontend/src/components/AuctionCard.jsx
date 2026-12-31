@@ -30,9 +30,22 @@ const KNOWN_IMAGES = new Set([
   "interior",
 ]);
 
+const API_ORIGIN = (
+  import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api"
+).replace(/\/api\/?$/, "");
+
+export function normalizeAuctionImageUrl(url) {
+  if (!url || typeof url !== "string") return url;
+  if (url.startsWith("/uploads/")) return `${API_ORIGIN}${url}`;
+  if (url.startsWith("http://api.pujando.co/")) {
+    return url.replace("http://api.pujando.co/", "https://api.pujando.co/");
+  }
+  return url;
+}
+
 export function resolveAuctionImage(item) {
-  if (item.images && item.images.length) return item.images[0];
-  if (item.image) return item.image;
+  if (item.images && item.images.length) return normalizeAuctionImageUrl(item.images[0]);
+  if (item.image) return normalizeAuctionImageUrl(item.image);
   const key = item.img || item.thumb;
   if (key && PRODUCT_PHOTO_MAP[key]) return PRODUCT_PHOTO_MAP[key];
   if (key && KNOWN_IMAGES.has(key)) return getImg("jpg", key, "webp");

@@ -1,13 +1,13 @@
 /* eslint-disable react/prop-types */
 import { useState } from "react";
-import { resolveAuctionImage } from "./AuctionCard";
+import { normalizeAuctionImageUrl, resolveAuctionImage } from "./AuctionCard";
 import "./auctionDetail.scss";
 
 export function AuctionDetail({ item, onBid, favorite = false, onFavorite }) {
   const [selected, setSelected] = useState(0);
   if (!item) return <p>Subasta no disponible.</p>;
   const images = item.images?.length
-    ? item.images
+    ? item.images.map(normalizeAuctionImageUrl)
     : [resolveAuctionImage(item)];
   const image = images[selected] || images[0];
   const price = item.plan?.articlePrice;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { useRealtimeVersion } from "../../../hooks/useRealtimeVersion";
 import { MultiDropZone } from "../../../components/MultiDropZone";
+import { normalizeAuctionImageUrl } from "../../../components/AuctionCard";
 import { BaseInput } from "../../../components/BaseInput";
 // import { DummyImageSearch } from "./DummyImageSearch";
 import "../../../components/bidPurchase.scss";
@@ -275,7 +276,7 @@ export function AuctionBidManager() {
               onStatusChange={setUploadStatus}
             />
             {catalogImages.length > 0 && <div className="auction-existing-images">
-              {catalogImages.map(({ url }) => <div key={url}><img src={url} alt="Imagen guardada" />
+              {catalogImages.map(({ url }) => <div key={url}><img src={normalizeAuctionImageUrl(url)} alt="Imagen guardada" />
                 <button type="button" onClick={() => setCatalogImages(prev => prev.filter(i => i.url !== url))}>Quitar</button></div>)}
             </div>}
             {editing != null && allImages.length > 0 && <label>Imagen de portada
