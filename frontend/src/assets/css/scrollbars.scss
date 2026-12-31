@@ -1,0 +1,51 @@
+:root {
+  --scroll-track: #1B1B21;
+  --scroll-thumb: #3A3A44;
+  --scroll-thumb-hover: #52525C;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  * {
+    &::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    &::-webkit-scrollbar-track {
+      background: var(--scroll-track);
+      border-radius: 999px;
+      margin: 6px;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border: 2px solid var(--scroll-track);
+      border-radius: 999px;
+      background-clip: padding-box;
+
+      &:hover {
+        background-color: var(--scroll-thumb-hover);
+      }
+    }
+    &::-webkit-scrollbar-button {
+      display: none;
+    }
+    &::-webkit-scrollbar-corner {
+      background: var(--scroll-track);
+    }
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+}
+
+.bp-dialog-scroll:focus-visible {
+  outline: 2px solid #FFC400;
+  outline-offset: -3px;
+}
+
+body:has(.bp-overlay) {
+  overflow: hidden;
+}

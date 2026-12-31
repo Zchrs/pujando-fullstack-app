@@ -1,0 +1,61 @@
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: light dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  @media (prefers-color-scheme: light) {
+    color: var(--text-dark);
+    background-color: var(--bg-tertiary);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    color: var(--text-dark);
+    background-color: var(--bg-dark);
+  }
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #141419;
+  cursor: pointer;
+  transition: border-color 0.25s;
+
+  @media (prefers-color-scheme: light) {
+    background-color: #1B1B21;
+  }
+}
+
+a {
+  text-decoration: none;
+
+  @media (prefers-color-scheme: light) {
+    &:hover {
+      color: #FFC400;
+    }
+  }
+}
+
+.custom-confirm-button {
+  background: var(--bg-primary);
+  border-radius: 7px;
+}
+
+.custom-cancel-button {
+  background: var(--bg-danger);
+  border-radius: 7px;
+}

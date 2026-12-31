@@ -1,0 +1,538 @@
+.bp-admin.auction-create {
+  gap: 18px;
+  color: #EDEDEF;
+
+  > h2 {
+    margin: 8px 0 0;
+    color: #FFFFFF;
+    font-size: 20px;
+    font-weight: 750;
+  }
+
+  > p {
+    margin: 0;
+    color: #9CA3AF;
+    font-size: 14px;
+  }
+
+  > p[role="status"] {
+    margin: 0;
+    padding: 10px 12px;
+    background: #181B20;
+    border: 1px solid #2A2E37;
+    border-radius: 9px;
+    color: #EDEDEF;
+    font-size: 14px;
+  }
+
+  > article {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 8px 0;
+    padding: 12px 14px;
+    background: #121418;
+    border: 1px solid #2A2E37;
+    border-radius: 10px;
+
+    p {
+      margin: 0;
+      color: #C7C7CF;
+      font-size: 13px;
+    }
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create form,
+.auction-create form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 26%);
+  align-items: start;
+  gap: 20px;
+  padding: 20px;
+  background: #181B20;
+  border: 1px solid #2A2E37;
+  border-radius: 16px;
+
+  @media (max-width: 850px) {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+}
+
+.auction-create {
+  &-heading {
+    padding: 20px 0 4px;
+
+    span {
+      color: #FFC107;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+    }
+
+    h2 {
+      margin: 5px 0;
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 750;
+      color: #FFFFFF;
+    }
+
+    p {
+      color: #C7C7CF;
+      margin: 4px 0;
+      font-size: 14px;
+    }
+  }
+
+  &-main {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 16px;
+    border: 1px solid #262A33;
+    border-radius: 12px;
+    background: transparent;
+
+    p {
+      color: #9CA3AF;
+      margin: 4px 0;
+      font-size: 14px;
+    }
+  }
+
+  legend {
+    float: none;
+    width: auto;
+    padding: 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+
+  .auction-product-fields {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 14px;
+
+    > label,
+    > .flex-child {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    > * {
+      @media (max-width: 700px) {
+        flex: 1 1 100%;
+      }
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+  }
+
+  label {
+    color: #C7C7CF;
+    font-size: 13px;
+    font-weight: 600;
+    gap: 6px;
+  }
+
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    background: #121418;
+    color: #FFFFFF;
+    border: 1px solid #2E333D;
+    border-radius: 8px;
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+    &::placeholder {
+      color: #71717A;
+    }
+
+    &:focus {
+      border-color: #FFC107;
+      box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.22);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  select option {
+    background: #121418;
+    color: #FFFFFF;
+  }
+
+  .multi-dropzone-container {
+    margin: 10px 0 0;
+  }
+
+  .multi-dropzone-area {
+    width: 100%;
+    border-radius: 12px;
+    border-color: #2E333D;
+    background: #121418;
+  }
+
+  .preview-grid {
+    grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+  }
+
+  &-summary {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    background: #121418;
+    border: 1px solid #262A33;
+    border-radius: 12px;
+    min-width: 0;
+
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h3 {
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #C7C7CF;
+    }
+
+    strong {
+      color: #FFC107;
+      font-weight: 700;
+    }
+
+    details {
+      font-size: 13px;
+      color: #C7C7CF;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #EDEDEF;
+    }
+
+    ul {
+      padding-left: 18px;
+      margin: 8px 0 0;
+    }
+  }
+}
+
+// Overrides de los estilos propios de BaseInput (styled-components) con
+// mayor especificidad que los del formulario de subastas.
+.bp-admin.auction-create .auction-create .inputs.normal {
+  label {
+    color: #C7C7CF;
+    font-size: 13px;
+    font-weight: 600;
+
+    span {
+      color: #FFC107;
+    }
+  }
+
+  textarea,
+  input,
+  select {
+    background: #121418;
+    border: 1px solid #2E333D;
+    border-radius: 8px;
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 400;
+    padding: 10px 12px;
+    outline: none;
+
+    &::placeholder {
+      color: #71717A;
+      font-size: 14px;
+      font-weight: 400;
+    }
+
+    &:focus {
+      border-color: #FFC107;
+      box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.22);
+    }
+  }
+}
+
+// Botones: el botón principal de publicación es dorado; las acciones
+// secundarias (editar, actualizar, cancelar) van oscuras con borde.
+.ap-shell .ap-section .bp-admin.auction-create .auction-create-summary button,
+.bp-admin.auction-create .auction-create-summary button {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #FFC107;
+  color: #111317;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #F5B800;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create .auction-create-summary button[type="button"],
+.bp-admin.auction-create .auction-create-summary button[type="button"] {
+  background: transparent;
+  color: #EDEDEF;
+  border: 1px solid #2E333D;
+
+  &:hover:not(:disabled) {
+    background: #1E222A;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create > button,
+.bp-admin.auction-create > button {
+  width: fit-content;
+  padding: 10px 16px;
+  border: 1px solid #2E333D;
+  border-radius: 9px;
+  background: #181B20;
+  color: #EDEDEF;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #1E222A;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create .auction-existing-images button,
+.bp-admin.auction-create .auction-existing-images button {
+  padding: 6px 10px;
+  border: 1px solid #2E333D;
+  border-radius: 8px;
+  background: #181B20;
+  color: #EDEDEF;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #1E222A;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create article button,
+.bp-admin.auction-create article button {
+  padding: 9px 14px;
+  border: 1px solid #2E333D;
+  border-radius: 9px;
+  background: #181B20;
+  color: #EDEDEF;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #1E222A;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create > article button:first-of-type,
+.bp-admin.auction-create > article button:first-of-type {
+  background: #FFC107;
+  border-color: #FFC107;
+  color: #111317;
+
+  &:hover:not(:disabled) {
+    background: #F5B800;
+    border-color: #F5B800;
+  }
+}
+
+.ap-shell .ap-section .bp-admin.auction-create > article button:last-of-type,
+.bp-admin.auction-create > article button:last-of-type {
+  background: rgba(229, 72, 77, 0.12);
+  border-color: rgba(229, 72, 77, 0.35);
+  color: #FF8A8A;
+
+  &:hover:not(:disabled) {
+    background: rgba(229, 72, 77, 0.2);
+  }
+}
+
+.auction-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+
+  @media (max-width: 520px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.auction-bid-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #181B20;
+  border: 1px solid #262A33;
+  border-radius: 8px;
+}
+
+.commons-search {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #262A33;
+
+  h4 {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0;
+    color: #FFFFFF;
+  }
+
+  p {
+    margin: 4px 0;
+    color: #9CA3AF;
+    font-size: 13px;
+  }
+
+  &-bar {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0;
+  }
+}
+
+.commons-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 10px;
+
+  article {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    padding: 8px;
+  }
+
+  img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #121418;
+    border-radius: 6px;
+  }
+
+  small {
+    overflow-wrap: anywhere;
+    color: #9CA3AF;
+  }
+
+  .commons-selected {
+    border-color: #FFC107;
+    background: rgba(255, 193, 7, 0.1);
+  }
+}
+
+.auction-published {
+  display: grid;
+  gap: 8px;
+
+  h2 {
+    margin: 8px 0 0;
+    color: #FFFFFF;
+    font-size: 20px;
+    font-weight: 750;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: #9CA3AF;
+    font-size: 13px;
+  }
+
+  article {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 14px;
+    background: #121418;
+    border: 1px solid #2A2E37;
+    border-radius: 10px;
+  }
+
+  strong {
+    color: #FFFFFF;
+    font-size: 14px;
+  }
+}
+
+.auction-existing-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+
+  > div {
+    display: grid;
+    gap: 4px;
+  }
+
+  img {
+    width: 85px;
+    height: 70px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #121418;
+  }
+}

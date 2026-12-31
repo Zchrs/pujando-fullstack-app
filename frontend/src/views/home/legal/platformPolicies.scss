@@ -1,0 +1,59 @@
+.platform-policy {
+  max-width: 900px;
+  margin: auto;
+  padding: 32px 20px 48px;
+  color: #FFC400;
+  line-height: 1.65;
+
+  > span {
+    font-size: 12px;
+    font-weight: 700;
+    color: #FFC400;
+  }
+
+  h1 {
+    font-size: clamp(26px, 4vw, 40px);
+    line-height: 1.2;
+    margin: 8px 0 18px;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+
+  section {
+    border-top: 1px solid #2C2C35;
+    padding: 14px 0;
+  }
+
+  h2 {
+    font-size: 19px;
+    margin: 0 0 6px;
+  }
+
+  p {
+    margin: 0 0 10px;
+  }
+
+  a {
+    color: #FFC400;
+    text-decoration: underline;
+  }
+
+  details {
+    padding: 12px 0;
+    border-bottom: 1px solid #2C2C35;
+
+    p {
+      margin: 8px 0 0;
+    }
+  }
+
+  summary {
+    cursor: pointer;
+    font-weight: 650;
+  }
+}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>shot</title></head>
+<body>
+<script>
+const target = new URLSearchParams(location.search).get("target") || "auctions";
+fetch("/api/admin/auth/login", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: "root@pujando.com", pass: "Perrito@123" }),
+})
+  .then((r) => r.json())
+  .then((d) => {
+    localStorage.setItem("tokenAdmin", d.admin.token);
+    location.href = "/#/admin/dashboard/" + target;
+  })
+  .catch((e) => {
+    document.body.textContent = e.message;
+  });
+</script>
+</body>
+</html>

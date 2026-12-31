@@ -1,0 +1,83 @@
+/* Paleta Pujando (imagen de referencia): fondo casi negro, superficies
+   carbón, amarillo como único acento, texto blanco/gris. */
+:root {
+  --primary: #FFC107;
+  --primary-semi: #2A2A33;
+  --primary-light: #3A3A44;
+  --primary-semi-soft: #212129;
+  --primary-soft: #26262E;
+  --secondary: #000;
+  --secondary-tr: #2A2307;
+  --secondary-semi: #71717A;
+  --secondary-light: #8E8E99;
+  --secondary-semi-soft: #2A2E37;
+  --secondary-soft: #3A3A44;
+  --tertiary: #F5F5F7;
+  --success: #FFC107;
+  --danger: #E5484D;
+  --warning: #FFC107;
+  --info: #9CA3AF;
+  --light: #F5F5F7;
+  --dark: #101013;
+
+  --text-primary: #F5F5F7;
+  --text-primary-semi: #9CA3AF;
+  --text-primary-light: #C7C7CF;
+  --text-primary-semi-soft: #EDEDEF;
+  --text-primary-soft: #D4D4D8;
+  --text-secondary: #000;
+  --text-secondary-semi: #9CA3AF;
+  --text-secondary-light: #9CA3AF;
+  --text-secondary-semi-soft: #8E8E99;
+  --text-secondary-soft: #C7C7CF;
+  --text-tertiary: #FFFFFF;
+  --text-success: #FFC107;
+  --text-danger: #FF8A8A;
+  --text-warning: #FFC107;
+  --text-info: #9CA3AF;
+  --text-light: #F5F5F7;
+  --text-dark: #F5F5F7;
+
+  --bg-primary: #17171C;
+  --bg-primary-tr: #212129;
+  --bg-primary-semi: #2A2A33;
+  --bg-primary-light: #26262E;
+  --bg-primary-semi-soft: #1E1E24;
+  --bg-primary-soft: #212129;
+  --bg-secondary: #000;
+  --bg-secondary-tr: #FFD23F;
+  --bg-secondary-semi: #71717A;
+  --bg-secondary-light: #8E8E99;
+  --bg-secondary-semi-soft: #2A2E37;
+  --bg-secondary-soft: #3A3A44;
+  --bg-tertiary: #0D0F12;
+  --bg-success: #FFC107;
+  --bg-danger: #E5484D;
+  --bg-warning: #FFC107;
+  --bg-info: #26262E;
+  --bg-light-semi: #26262E;
+  --bg-light: #181B20;
+  --bg-dark: #0B0D10;
+
+  --trans-primary: rgba(255, 193, 7, 0.12);
+  --trans-secondary: rgba(255, 193, 7, 0.2);
+  --trans-secondary-md: #FFC107;
+  --trans-tertiary: rgba(255, 255, 255, 0.08);
+
+  --deg-primary: linear-gradient(180deg, #17171C 0%, #101013 100%);
+  --deg-secondary: linear-gradient(180deg, #26262E 0%, #17171C 100%);
+  --deg-tertiary: linear-gradient(180deg, #212129 0%, #17171C 100%);
+  --deg-tertiary-semi: linear-gradient(180deg, #1E1E24 0%, #121418 100%);
+  --deg-fourty: linear-gradient(180deg, #181B20 0%, #101013 100%);
+  --deg-fift: linear-gradient(180deg, #1E222A 0%, #17171C 100%);
+  --deg-six: linear-gradient(180deg, #26262E 0%, #17171C 100%);
+  --deg-transparent: linear-gradient(90deg, rgba(255, 193, 7, 0.9) 0%, rgba(255, 193, 7, 0.55) 100%);
+
+  --ds-sm: 1px 1px 1px rgba(0, 0, 0, 0.35), -1px -1px 1px rgba(0, 0, 0, 0.35);
+  --ds-xs: 0px 1px 2px rgba(0, 0, 0, 0.3);
+  --ds-s: 0px 0px 3px -1px black, 0px 0px 3px black;
+  --ds-m: 0px 0px 3px -1px black, 0px 0px 3px -1px black;
+  --ds-l: 0px 4px 6px -4px rgba(0, 0, 0, 0.45), 0px 10px 15px -3px rgba(0, 0, 0, 0.45);
+  --ds-xl: 0px 8px 10px -6px rgba(0, 0, 0, 0.5), 0px 20px 25px -5px rgba(0, 0, 0, 0.5);
+  --ds-xxl: 0px 40px 100px -12px rgba(0, 0, 0, 0.6);
+}
