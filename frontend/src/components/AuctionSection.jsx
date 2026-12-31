@@ -8,55 +8,12 @@ import { AuctionCard } from "./AuctionCard";
 import { BidPurchaseDialog } from "./BidPurchaseDialog";
 import { useRealtimeVersion } from "../hooks/useRealtimeVersion";
 
-const DEFAULT_AUCTIONS = [
-  {
-    id: 1,
-    title: "Portátil Gamer RTX 4060",
-    currentPrice: "COP 1.850.000",
-    initialPrice: "COP 1.200.000",
-    bids: 12,
-    endsAt: "2d 14h",
-    category: "Tecnología",
-    img: "laptop-rtx",
-  },
-  {
-    id: 2,
-    title: "Moto Yamaha FZ 2.0",
-    currentPrice: "COP 3.200.000",
-    initialPrice: "COP 2.500.000",
-    bids: 18,
-    endsAt: "1d 08h",
-    category: "Vehículos",
-    img: "moto-yamaha",
-  },
-  {
-    id: 3,
-    title: "Reloj Seiko Automático",
-    currentPrice: "COP 950.000",
-    initialPrice: "COP 600.000",
-    bids: 7,
-    endsAt: "3d 12h",
-    category: "Coleccionables",
-    img: "reloj-seiko",
-  },
-  {
-    id: 4,
-    title: "Consola PlayStation 5",
-    currentPrice: "COP 1.750.000",
-    initialPrice: "COP 1.200.000",
-    bids: 14,
-    endsAt: "2d 06h",
-    category: "Tecnología",
-    img: "ps5-consola",
-  },
-];
-
 const API_BASE =
   import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api";
 
 export const AuctionSection = ({ category, onBidSuccess }) => {
   const version = useRealtimeVersion();
-  const [items, setItems] = useState(DEFAULT_AUCTIONS);
+  const [items, setItems] = useState([]);
   const [bidItemId, setBidItemId] = useState(null);
   const bidItem = items.find((it) => it.id === bidItemId) || null;
 
@@ -75,10 +32,7 @@ export const AuctionSection = ({ category, onBidSuccess }) => {
       })
       .catch(() => {
         if (active) {
-          const filtered = category
-            ? DEFAULT_AUCTIONS.filter((a) => a.category === category)
-            : DEFAULT_AUCTIONS;
-          setItems(filtered);
+          setItems([]);
         }
       });
 
