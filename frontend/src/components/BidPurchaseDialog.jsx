@@ -319,10 +319,7 @@ export function BidPurchaseDialog({ item, initialReservation = null, onClose, on
         .then(({ data }) => {
           if (!active) return;
           setBoldPaymentStatus(data.boldPaymentStatus || null);
-          if (
-            data.status === "confirmed" ||
-            ["PAID", "APPROVED"].includes(data.boldPaymentStatus)
-          ) {
+          if (data.status === "confirmed") {
             if (data.auction) onUpdate?.(data.auction);
             setBoldConfirmed(true);
             setSubmitted(true);
@@ -412,7 +409,12 @@ export function BidPurchaseDialog({ item, initialReservation = null, onClose, on
     !boldConfirmed &&
     !boldRejected &&
     remaining !== 0;
-  const preventBoldCancel = boldPaymentInProgress && session !== "guest";
+  const boldApprovalPending =
+    ["PAID", "APPROVED"].includes(boldPaymentStatus) &&
+    !boldConfirmed &&
+    !boldRejected;
+  const preventBoldCancel =
+    (boldPaymentInProgress && session !== "guest") || boldApprovalPending;
   function close() {
     if (preventBoldCancel) return;
     if (busy) return;
@@ -705,7 +707,7 @@ export function BidPurchaseDialog({ item, initialReservation = null, onClose, on
                   ) : (
                     <p>Cargando botón de Bold…</p>
                   )}
-                  {preventBoldCancel && (
+                  {boldPaymentInProgress && session !== "guest" && (
                     <p
                       className="bp-payment-progress"
                       role="status"
@@ -974,6 +976,15 @@ export function BidPurchaseDialog({ item, initialReservation = null, onClose, on
             </button>
           )}
         </div>
+        {boldApprovalPending && (
+          <div className="bp-approval-overlay" role="status" aria-live="polite">
+            <div className="bp-approval-loading">
+              <span className="bp-approval-spinner" aria-hidden="true" />
+              <strong>Aprobando Pago, espere por favor</strong>
+              <small>Bold confirmó el pago. Estamos registrando tus pujas.</small>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

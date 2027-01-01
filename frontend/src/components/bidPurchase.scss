@@ -11,6 +11,7 @@
   }
 
   &-dialog {
+    position: relative;
     width: min(100%, 460px);
     max-height: min(90vh, calc(100dvh - 32px));
     min-height: 0;
@@ -151,6 +152,57 @@
       font-size: 13px;
       font-weight: 650;
       line-height: 1.5;
+    }
+
+    .bp-approval-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(2px);
+      border-radius: inherit;
+      cursor: progress;
+    }
+
+    .bp-approval-loading {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      width: min(100%, 320px);
+      box-sizing: border-box;
+      padding: 24px 18px;
+      border: 1px solid rgba(255, 193, 7, 0.48);
+      border-radius: 12px;
+      background: #181B20;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+      color: #F4F5F7;
+      text-align: center;
+
+      strong {
+        color: #FFD75A;
+        font-size: 15px;
+      }
+
+      small {
+        color: #A9AFBA;
+        line-height: 1.45;
+      }
+    }
+
+    .bp-approval-spinner {
+      width: 30px;
+      height: 30px;
+      border: 3px solid rgba(255, 193, 7, 0.25);
+      border-top-color: #FFC107;
+      border-radius: 50%;
+      animation: bp-approval-spin 0.8s linear infinite;
+    }
+
+    @keyframes bp-approval-spin {
+      to { transform: rotate(360deg); }
     }
   }
 

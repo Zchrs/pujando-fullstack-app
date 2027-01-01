@@ -135,7 +135,9 @@ export const Login = ({ initialTab = "login" }) => {
             <h1>
                Acceso <span>cliente</span>
             </h1>
-            <p>Administra, gestiona y haz crecer nuestra comunidad.</p>
+            <p>Administra, gestiona y haz crecer nuestra comunidad.
+            </p>
+              <Link to={"/"}> Volver al Inicio</Link>
           </div>
 
           <div className="client-auth-gavel">
