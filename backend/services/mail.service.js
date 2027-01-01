@@ -1,9 +1,11 @@
 const nodemailer = require("nodemailer");
 
-function buildTransporter() {
+function buildTransporter(overridePort) {
   const host = process.env.EMAIL_SERVER || "127.0.0.1";
-  const port = Number(process.env.EMAIL_SERVER_PORT || 1025);
-  const secure = process.env.EMAIL_SECURE === "true" || port === 465;
+  const port = Number(overridePort || process.env.EMAIL_SERVER_PORT || 1025);
+  const secure = overridePort
+    ? port === 465
+    : (process.env.EMAIL_SECURE ? process.env.EMAIL_SECURE === "true" : port === 465);
   const useAuth =
     process.env.EMAIL_AUTH !== "false" &&
     Boolean(process.env.EMAIL_USER || process.env.EMAIL_SENDER_TO_VERIFY) &&
@@ -13,6 +15,9 @@ function buildTransporter() {
     host,
     port,
     secure,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     tls: { rejectUnauthorized: false },
   };
 
@@ -44,12 +49,25 @@ async function sendMail({ to, subject, html, text, from }) {
   try {
     return await transporter.sendMail(payload);
   } catch (err) {
-    // En desarrollo suele no haber un SMTP local (p. ej. Mailpit en :1025):
-    // en vez de tumbar el flujo, se simula el envío y el correo (con el
-    // código) queda en la consola del backend. En producción se relanza.
     const isDev = process.env.NODE_ENV !== "production";
     const connErr = ["ECONNREFUSED", "ECONNECTION", "ETIMEDOUT", "ESOCKET"].includes(err.code);
-    if (!isDev || !connErr) throw err;
+    const configuredPort = Number(process.env.EMAIL_SERVER_PORT || 1025);
+
+    if (!isDev && connErr && configuredPort === 465) {
+      try {
+        console.warn(`[mail] Falló SMTP :465 (${err.code || err.message}), reintentando por :587 STARTTLS...`);
+        const fallback587 = buildTransporter(587);
+        return await fallback587.sendMail(payload);
+      } catch (retryErr) {
+        console.error("[mail] Error en reintento :587:", retryErr.code, retryErr.responseCode, retryErr.message);
+        throw retryErr;
+      }
+    }
+
+    if (!isDev || !connErr) {
+      console.error("[mail] Error enviando correo:", err.code, err.responseCode, err.response || err.message);
+      throw err;
+    }
 
     console.warn(
       `[mail] SMTP ${process.env.EMAIL_SERVER || "127.0.0.1"}:${process.env.EMAIL_SERVER_PORT || 1025} no disponible (${err.code}). Modo dev: correo simulado ->`

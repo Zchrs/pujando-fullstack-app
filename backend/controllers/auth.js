@@ -8,14 +8,32 @@ const { v4: uuidv4 } = require('uuid');
 const { publish } = require("../services/workspaceEvents");
 
 
+async function sendVerificationEmail({ id, name, email, verificationToken }) {
+  const frontBase = (process.env.VITE_APP_FRONT_URL || "http://localhost:5173/").replace(/\/+$/, "");
+  const verifyUrl = `${frontBase}/#/clients/account/verify/${id}/${verificationToken}`;
+
+  await sendMail({
+    to: email,
+    subject: "Verifica tu correo electrónico - Pujando",
+    text: `Hola ${name}, verifica tu correo en Pujando abriendo este enlace: ${verifyUrl}`,
+    html: `
+      <p>Hola ${name}, por favor verifica tu correo:</p>
+      <a href="${verifyUrl}">Haz clic aquí para verificar</a>
+      <p>O copia esta URL en tu navegador:</p>
+      <p>${verifyUrl}</p>
+    `,
+  });
+}
+
 // Crear usuarios
 const createUser = async (req, res) => {
   // Genera ambos identificadores al inicio
   const userId = uuidv4(); // ID único para el usuario
   const verificationToken = crypto.randomBytes(32).toString('hex'); // Token para verificación
+  let connection;
 
   try {
-    const connection = await mysqls.createConnection({
+    connection = await mysqls.createConnection({
       host: process.env.DB_HOST,
       port: Number(process.env.DB_PORT || 3306),
       user: process.env.DB_USERNAME,
@@ -51,38 +69,39 @@ const createUser = async (req, res) => {
     );
 
     if (result.affectedRows > 0) {
-      const frontBase = (process.env.VITE_APP_FRONT_URL || "http://localhost:5173/").replace(/\/+$/, "");
-      const verifyUrl = `${frontBase}/#/clients/account/verify/${userId}/${verificationToken}`;
-
+      let emailSent = true;
+      let emailError;
       try {
-        await sendMail({
-          to: req.body.email,
-          subject: "Verifica tu correo electrónico - Pujando",
-          html: `
-            <p>Hola ${req.body.name}, por favor verifica tu correo:</p>
-            <a href="${verifyUrl}">Haz clic aquí para verificar</a>
-            <p>O copia esta URL en tu navegador:</p>
-            <p>${verifyUrl}</p>
-          `,
+        await sendVerificationEmail({
+          id: userId,
+          name: req.body.name,
+          email: req.body.email,
+          verificationToken,
         });
       } catch (mailErr) {
-        console.error("Error enviando correo de verificación:", mailErr.message);
+        emailSent = false;
+        emailError = mailErr.message;
+        console.error("Error enviando correo de verificación:", mailErr.code, mailErr.response || mailErr.message);
       }
       await publish(req, [{ audience: "admin", kind: "user", title: "Nuevo cliente registrado", message: req.body.name + " " + req.body.lastname }]);
       
       res.status(201).json({
         id: userId,
-        message: 'Usuario registrado. Por favor verifica tu correo.',
+        emailSent,
+        ...(emailError ? { emailError } : {}),
+        message: emailSent
+          ? 'Usuario registrado. Por favor verifica tu correo.'
+          : 'Usuario registrado, pero no se pudo enviar el correo de verificación.',
       });
     }
-
-    await connection.end();
   } catch (error) {
     console.error('Error en createUser:', error);
     res.status(500).json({ 
       error: "Error en el servidor",
       details: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
+  } finally {
+    if (connection) await connection.end().catch(() => {});
   }
 };
 
@@ -113,8 +132,9 @@ const verifyUser = async (req, res) => {
 };
 
 const loginUser = async (req, res) => {
+  let connection;
   try {
-    const connection = await mysqls.createConnection({
+    connection = await mysqls.createConnection({
       host: process.env.DB_HOST,
       port: Number(process.env.DB_PORT || 3306),
       user: process.env.DB_USERNAME,
@@ -139,6 +159,15 @@ const loginUser = async (req, res) => {
       return res.status(400).json({ error: "Contraseña incorrecta." });
     }
 
+    if (!user.isVerified) {
+      return res.status(403).json({
+        ok: false,
+        unverified: true,
+        error: "Debes verificar tu correo electrónico antes de iniciar sesión.",
+        msg: "Debes verificar tu correo electrónico antes de iniciar sesión.",
+      });
+    }
+
     const role = 'user';
     const generateJwt = (id, name, lastname, email, role) => {
       const payload = { id, email, name, lastname, role };
@@ -161,30 +190,19 @@ const loginUser = async (req, res) => {
         phone,
         email,
         address,
+        isVerified: true,
         role,
         token,
       },
     });
-
-    console.log(`Inicio de sesión exitoso.
-      ID: ${id}
-      Nombre: ${name}
-      Apellido: ${lastname}
-      Ciudad: ${city}
-      Teléfono: ${phone}
-      Dirección: ${address}
-      Email: ${email}
-      Rol: ${role}
-      Token: ${token}
-    `);
-
-    await connection.end();
   } catch (error) {
     console.log(error);
     res.status(500).json({
       ok: false,
       msg: "Please contact the administrator",
     });
+  } finally {
+    if (connection) await connection.end().catch(() => {});
   }
 };
 
@@ -231,9 +249,10 @@ const loginUser = async (req, res) => {
 const renewToken = async (req, res) => {
   const role = "user";
   const { id } = req;
+  let connection;
 
   try {
-    const connection = await mysqls.createConnection({
+    connection = await mysqls.createConnection({
       host: process.env.DB_HOST,
       port: Number(process.env.DB_PORT || 3306),
       user: process.env.DB_USERNAME,
@@ -248,6 +267,14 @@ const renewToken = async (req, res) => {
     }
 
     const user = rows[0];
+    if (!user.isVerified) {
+      return res.status(403).json({
+        ok: false,
+        unverified: true,
+        msg: "Debes verificar tu correo electrónico antes de ingresar.",
+      });
+    }
+
     const { name, lastname, email, address, phone, city } = user;
 
     const generateJwtAdv = (id, name, lastname, email, role) => {
@@ -268,14 +295,15 @@ const renewToken = async (req, res) => {
       address,
       phone,
       city,
+      isVerified: true,
       role,
       token
     });
-
-    await connection.end();
   } catch (err) {
     console.error(err);
     res.status(500).json({ ok: false, msg: "Error renovando el token" });
+  } finally {
+    if (connection) await connection.end().catch(() => {});
   }
 };
 
