@@ -70,11 +70,15 @@ export const AuctionCard = ({ item, onBid, favorite: controlledFavorite, onFavor
   const soldBids = item.soldBids ?? 0;
   const articleAmount = Number(item.plan?.articlePrice) ||
     Number(String(item.initialPrice || item.price || "").replace(/\D/g, ""));
-  const highestBid = Number(item.highestBid) || 0;
-  const displayAmount = highestBid > 400000 ? highestBid : Math.round(articleAmount * 0.1);
-  const currentPrice = displayAmount > 0 ? "COP " + displayAmount.toLocaleString("es-CO") : "—";
+  const nextBidCost = Number(item.nextBidCost) || 0;
+  const currentBidPrice = nextBidCost > 0
+    ? `COP ${nextBidCost.toLocaleString("es-CO")}`
+    : "—";
   const commercialPrice = articleAmount > 0 ? "COP " + articleAmount.toLocaleString("es-CO") : "—";
   const remainingBids = item.remainingBids ?? 0;
+  const highestBid = Number(item.highestBid) || 0;
+    const displayAmount = highestBid > 400000 ? highestBid : Math.round(articleAmount * 0.1);
+  const currentPrice = displayAmount > 0 ? "COP " + displayAmount.toLocaleString("es-CO") : "—";
   const img = resolveAuctionImage(item);
 
   const handleQuickBid = (e) => {
@@ -130,7 +134,7 @@ export const AuctionCard = ({ item, onBid, favorite: controlledFavorite, onFavor
             <span className="card-current">{ commercialPrice }</span>
           </div>
           <div className="card-prices">
-            <p className="card-info">Puja Ahora y podría ser tuyo por </p>
+            <p className="card-info">Puja ahora de {currentBidPrice} en {currentBidPrice} y toma la delantera por:</p>
             <span className="card-current-secondary">{ currentPrice }</span>
           </div>
           <div className="card-footer">
