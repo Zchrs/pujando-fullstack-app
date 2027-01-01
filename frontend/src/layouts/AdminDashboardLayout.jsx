@@ -6,6 +6,7 @@ import { startCheckingAdmin, startLogoutAdmin } from "../actions/authActions";
 import { ClientPanelIcon } from "../components/ClientPanelIcon";
 import { AdminSection } from "../components/AdminSection";
 import { NotificationBell } from "../components/NotificationBell";
+import { DeployUpdateBanner } from "../components/DeployUpdateBanner";
 import "./adminDashboard.scss";
 import { getImg } from "../../globalActions";
 
@@ -89,6 +90,7 @@ export function AdminDashboardLayout() {
             <span className="ap-avatar">{initials}</span>
           </div>
         </header>
+        <DeployUpdateBanner />
         <main className="ap-main">
           <AdminSection>
             <DashboardAdminRouter />

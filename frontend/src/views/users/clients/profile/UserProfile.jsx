@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import styled from "styled-components";
 import { loginSuccess } from "../../../../actions/authActions";
+import { PhoneInput } from "../../../../components/PhoneInput";
 
 const API = (import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 
@@ -128,7 +129,7 @@ export const UserProfile = () => {
             </label>
             <label>
               <span>Teléfono *</span>
-              <input name="phone" type="tel" required maxLength={30} value={form.phone} onChange={handleChange} />
+              <PhoneInput name="phone" required value={form.phone} onChange={handleChange} />
             </label>
             <label>
               <span>Ciudad</span>
@@ -250,6 +251,22 @@ const ProfileWrapper = styled.div`
     outline: none;
     border-color: #FFC107;
     box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.22);
+  }
+  .profile-form .profile-grid .phone-control {
+    border: 1px solid #2E333D;
+    border-radius: 9px;
+    background: #121418;
+    overflow: hidden;
+  }
+  .profile-form .profile-grid .phone-control:focus-within {
+    border-color: #FFC107;
+    box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.22);
+  }
+  .profile-form .profile-grid .phone-control > input[type="tel"] {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
   .profile-form h2 {
     color: #FFFFFF;

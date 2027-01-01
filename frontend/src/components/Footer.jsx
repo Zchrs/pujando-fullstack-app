@@ -20,7 +20,7 @@ const groups = [
     title: "Pujando",
     names: ["about"],
   },
-  { title: "Ayuda", names: ["faq", "contact", "pqrs", "coverage"] },
+  { title: "Ayuda", names: ["faq", "contact", "pqrs"] },
   { title: "Legal", names: ["tyc", "privacy policy", "data treathment"] },
 ];
 

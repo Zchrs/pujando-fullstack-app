@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { AppRouter, Footer, Header, } from "../../index";
+import { DeployUpdateBanner } from "../components/DeployUpdateBanner";
 import { useLocation } from "react-router-dom";
 
 export const HomeLayout = () => {
@@ -9,6 +10,7 @@ export const HomeLayout = () => {
     <LayoutHome>
       <header className="homelayout-header">
         <Header />
+        <DeployUpdateBanner />
       </header>
       <section className="homelayout-content">
         {isHome ? (

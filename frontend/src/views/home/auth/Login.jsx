@@ -5,6 +5,7 @@ import axios from "axios";
 import Swal from "sweetalert2";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import { initialForm, useForm } from "../../../hooks/useForm";
+import { PhoneInput } from "../../../components/PhoneInput";
 import { getImg } from "../../../../globalActions";
 import googleIcon from "../../../assets/img/svg/google-icon.svg";
 import appleIcon from "../../../assets/img/svg/apple-logo.svg";
@@ -335,13 +336,10 @@ export const Login = ({ initialTab = "login" }) => {
                     <i className="fa-solid fa-phone" aria-hidden="true" />
                     Teléfono
                   </label>
-                  <div className="client-auth-input-wrap">
-                    <i className="fa-solid fa-phone" aria-hidden="true" />
-                    <input
+                  <div className="client-auth-input-wrap" style={{ overflow: "hidden" }}>
+                    <PhoneInput
                       id="reg-phone"
                       name="phone"
-                      type="tel"
-                      autoComplete="tel"
                       required
                       placeholder="Ingresa tu teléfono"
                       value={regForm.phone}

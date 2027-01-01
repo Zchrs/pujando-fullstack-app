@@ -13,7 +13,7 @@ export const Contact = () => {
       <div>
         <h2 className="h1-light">Contáctenos</h2>
         <div className="contact">
-          <div className="contact-box">
+          {/* <div className="contact-box">
             <img
               className="contact-box-img"
               src={getImg("svg", "talk", "svg")}
@@ -40,7 +40,7 @@ export const Contact = () => {
                 novedades en el inmueble o búsqueda..
               </p>
             </div>
-          </div>
+          </div> */}
           <div className="contact-box">
             <img
               className="contact-box-img"
@@ -48,7 +48,7 @@ export const Contact = () => {
               alt="sales"
             />
             <h2>Soporte</h2>
-            <p>support@gavicinmobiliaria.com</p>
+            <p>support@pujando.co</p>
             <BaseInput
               inputRef={formRefs.name}
               classs={"inputs normal"}
@@ -88,9 +88,9 @@ export const Contact = () => {
               type="submit"
               classs={"button primary"}
               colorbtnhoverprimary={"var(--bg-secondary-tr)"}
-              colorbtn={"var(--bg-secondary)"}
-              colortextbtnprimary={"var(--text-primary)"}
-              colortextbtnhoverprimary={"var(--text-primary)"}
+              colorbtn={"var(--primary)"}
+              colortextbtnprimary={"var(--text-secondary)"}
+              colortextbtnhoverprimary={"var(--text-secondary)"}
               // handleClick={(e) => handleSubmitsAdvisor(e)}
               textLabel={true}
               label="Enviar"

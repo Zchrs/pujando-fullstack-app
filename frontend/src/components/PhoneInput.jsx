@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
+import styled from "styled-components";
 import * as Flags from "react-country-flags-select";
 import { countryFlag, phoneCountries } from "./phoneCountries";
 
@@ -41,7 +42,7 @@ export function PhoneInput({ id, name, value = "", onChange, onBlur, onFocus, re
     emit(digits ? country.code + digits : "");
   }
   const Flag = Flags[country.iso[0] + country.iso[1].toLowerCase()];
-  return <div className="phone-control">
+  return <PhoneControl className="phone-control">
     <div className="phone-country">
       {Flag ? <Flag width={23} height={16} /> : <span>{countryFlag(country.iso)}</span>}
       <span>{country.code}</span><span aria-hidden="true">▾</span>
@@ -54,5 +55,52 @@ export function PhoneInput({ id, name, value = "", onChange, onBlur, onFocus, re
     <input ref={inputRef} id={id} name={name} type="tel" inputMode="tel" autoComplete="tel-national"
       placeholder={placeholder || "Número de teléfono"} value={local} required={required}
       onChange={changeNumber} onBlur={onBlur} onFocus={onFocus} />
-  </div>;
+  </PhoneControl>;
 }
+
+const PhoneControl = styled.div`
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+
+  .phone-country {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    flex-shrink: 0;
+    color: #FFC400;
+    background: #1B1B21;
+    border-right: 1px solid #2C2C35;
+    cursor: pointer;
+    font-size: 14px;
+    user-select: none;
+  }
+
+  .phone-country select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .phone-country:focus-within {
+    outline: 2px solid #FFC400;
+    outline-offset: -2px;
+  }
+
+  > input[type="tel"] {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+  }
+`;

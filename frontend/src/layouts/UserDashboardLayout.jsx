@@ -7,6 +7,7 @@ import { startLogout } from "../actions/authActions";
 import { DashboardClientsRouter } from "../router/AppRouter";
 import { ClientPanelIcon } from "../components/ClientPanelIcon";
 import { NotificationBell } from "../components/NotificationBell";
+import { DeployUpdateBanner } from "../components/DeployUpdateBanner";
 import { Avatar } from "../components/Avatar";
 import { useRealtimeVersion } from "../hooks/useRealtimeVersion";
 import "./clientDashboard.scss";
@@ -137,6 +138,7 @@ export function UserDashboardLayout() {
             </Link>
           </div>
         </header>
+        <DeployUpdateBanner />
         <main className="cp-main">
           <DashboardClientsRouter />
         </main>
