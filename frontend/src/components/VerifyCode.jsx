@@ -73,22 +73,43 @@ import { NotFound } from "./NotFound";
 //   };
 
 export const VerifyCode = () => {
-  const { userId } = useParams();
-  const [token, setToken] = useState(null);
+  const { userId, token: urlToken } = useParams();
+  const [token, setToken] = useState(urlToken || null);
   const [loading, setLoading] = useState(true);
   const [verificationStatus, setVerificationStatus] = useState(null);
   const [apiResponse, setApiResponse] = useState(null); // Nuevo estado para la respuesta
 
+  const apiBase = (
+    import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api"
+  ).replace(/\/$/, "");
+  const verifyUrlBase =
+    import.meta.env.VITE_APP_API_CLIENTS_VERIFY_URL ||
+    `${apiBase}/users/auth/account/verify/email`;
+  const getTokenUrlBase =
+    import.meta.env.VITE_APP_API_CLIENTS_GET_TOKEN__URL ||
+    `${apiBase}/users/auth/get-verification-token`;
+  const verifyStatusUrlBase =
+    import.meta.env.VITE_APP_API_CLIENTS_VERIFY_STATUS_URL ||
+    `${apiBase}/users/auth/account/email/verify-status`;
+
   useEffect(() => {
     const fetchToken = async () => {
       try {
-        const res = await fetch(`${import.meta.env.VITE_APP_API_CLIENTS_GET_TOKEN__URL}/${userId}`);
-        const data = await res.json();
-        if (data.token) {
-          setToken(data.token);
-          
-          // Verificar si ya está verificado al cargar el componente
-          const verifyRes = await fetch(`${import.meta.env.VITE_APP_API_CLIENTS_VERIFY_STATUS_URL}/${userId}`);
+        let resolvedToken = urlToken || null;
+        if (!resolvedToken && userId) {
+          const res = await fetch(`${getTokenUrlBase}/${userId}`);
+          const data = await res.json();
+          if (data.token) {
+            resolvedToken = data.token;
+          }
+        }
+
+        if (resolvedToken) {
+          setToken(resolvedToken);
+        }
+
+        if (userId) {
+          const verifyRes = await fetch(`${verifyStatusUrlBase}/${userId}`);
           const verifyData = await verifyRes.json();
           if (verifyData.isVerified) {
             setVerificationStatus(true);
@@ -105,15 +126,15 @@ export const VerifyCode = () => {
       }
     };
 
-    if (userId) fetchToken();
-  }, [userId]);
+    fetchToken();
+  }, [userId, urlToken, getTokenUrlBase, verifyStatusUrlBase]);
 
   const handleVerify = async () => {
     if (!token) return;
     
     setLoading(true);
     try {
-      const response = await fetch(`${import.meta.env.VITE_APP_API_CLIENTS_VERIFY_URL}/${token}`, {
+      const response = await fetch(`${verifyUrlBase}/${token}`, {
         method: 'POST'
       });
       const data = await response.json();
@@ -138,7 +159,12 @@ export const VerifyCode = () => {
   return (
     <CodeVerify>
       <div className="verify">
-        {token ? (
+        {loading && !token ? (
+          <div className="container">
+            <img className="container-logo" src={getImg("svg", "logo", "svg")} alt="logo" />
+            <h2>Cargando verificación...</h2>
+          </div>
+        ) : token ? (
           <div className="container">
             <img className="container-logo" src={getImg("svg", "logo", "svg")} alt="logo" />
             <h2>Confirma tu correo electrónico</h2>
@@ -148,7 +174,7 @@ export const VerifyCode = () => {
               <div className={`response-message ${apiResponse.success ? 'success' : 'error'}`}>
                 <p>¡{apiResponse.message}!</p>
                 {apiResponse.success && (
-                  <Link to="/login" className="button full-primary">
+                  <Link to="/auth/client/login" className="button full-primary">
                     Ir al inicio de sesión
                   </Link>
                 )}
@@ -167,16 +193,6 @@ export const VerifyCode = () => {
                   handleClick={handleVerify}
                   disabled={loading}
                 />
-
-                <p>O</p>
-                <p>Copia y pega este link en tu navegador</p>
-                <strong>{`${import.meta.env.VITE_APP_API_CLIENTS_VERIFY_URL}/${token}`}</strong>
-                
-                <p>O</p>
-                <p>Haz clic en el siguiente enlace</p>
-                <Link to={`${import.meta.env.VITE_APP_API_CLIENTS_VERIFY_URL}/${token}`}>
-                  Confirmar Correo
-                </Link>
               </>
             )}
             
