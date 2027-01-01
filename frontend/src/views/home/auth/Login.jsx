@@ -109,7 +109,7 @@ export const Login = ({ initialTab = "login" }) => {
     } catch (error) {
       await Swal.fire({
         title: "No se pudo completar el registro",
-        text: error.response?.data?.msg || "Revisa los datos e inténtalo de nuevo.",
+        text: error.response?.data?.error || error.response?.data?.msg || "Revisa los datos e inténtalo de nuevo.",
         icon: "error",
       });
     } finally {
