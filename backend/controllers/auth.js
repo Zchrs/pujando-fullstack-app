@@ -357,7 +357,7 @@ const verifyEmail = async (req, res) => {
     // 3. Si el usuario ya está verificado
     if (user.isVerified) {
       await connection.end();
-      return res.status(200).json({ message: 'El correo ya está verificado' });
+      return res.status(200).json({ success: true, message: 'El correo ya está verificado' });
     }
 
     // 4. Actualiza el usuario como verificado y limpia el token

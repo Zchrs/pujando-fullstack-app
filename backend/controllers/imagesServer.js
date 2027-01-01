@@ -91,6 +91,7 @@ const uploadImages = async (req, res) => {
       success: true,
       message: `Procesamiento completado. ${successfulUploads.length} éxito(s), ${failedUploads.length} fallo(s)`,
       uploadedImages: successfulUploads.map(u => u.url),
+      imageUrls: successfulUploads.map(u => u.url),
       details: {
         totalFiles: req.files.length,
         successful: successfulUploads.length,

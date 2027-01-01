@@ -139,13 +139,14 @@ export const VerifyCode = () => {
     
     setLoading(true);
     try {
-      const response = await fetch(`${verifyUrlBase}/${token}`, {
-        method: 'POST', headers: { Accept: "application/json" }
+      const response = await fetch(`${verifyUrlBase}/${encodeURIComponent(token)}`, {
+        method: 'GET', headers: { Accept: "application/json" }
       });
       const data = await readJson(response);
       
-      setApiResponse(data); // Guardar la respuesta del servidor
-      setVerificationStatus(data.success);
+      const result = { ...data, success: data.success ?? response.ok };
+      setApiResponse(result);
+      setVerificationStatus(result.success);
       
       if (!response.ok) {
         throw new Error(data.error || 'Error al verificar el correo');

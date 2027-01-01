@@ -39,6 +39,7 @@ router.post(
   loginUser
 );
 
+router.get('/account/verify/email/:token', verifyEmail);
 router.post('/account/verify/email/:token', verifyEmail);
 
 router.get('/account/email/verify-status/:token', async (req, res) => {

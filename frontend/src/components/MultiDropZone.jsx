@@ -261,9 +261,10 @@ export const MultiDropZone = ({ id, setImages, name, type, maxFiles = 10, onStat
       },
     });
 
-    if (response.data?.success && response.data?.imageUrls) {
-      setUploadedUrls(response.data.imageUrls);
-      setImages(response.data.imageUrls);
+    const imageUrls = response.data?.imageUrls || response.data?.uploadedImages;
+    if (response.data?.success && Array.isArray(imageUrls) && imageUrls.length) {
+      setUploadedUrls(imageUrls);
+      setImages(imageUrls);
       setUploadStatus('success');
       console.log('Imágenes subidas:', response.data.imageUrls);
     } else {
