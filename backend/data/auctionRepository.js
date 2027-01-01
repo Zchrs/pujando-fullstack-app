@@ -330,9 +330,15 @@ async function saveBoldPaymentLink(id, paymentLink) {
 }
 async function pendingBoldPayments() {
   const [rows] = await pool.query(
-    "SELECT id, cost, payment_reference AS paymentLink FROM auction_bid_reservations WHERE status = 'pending' AND expires_at > NOW() AND LEFT(payment_reference, 4) = 'LNK_' ORDER BY created_at LIMIT 100"
+    "SELECT id, user_id AS userId, cost, payment_reference AS paymentLink FROM auction_bid_reservations WHERE status = 'pending' AND LEFT(payment_reference, 4) = 'LNK_' ORDER BY created_at LIMIT 100"
   );
   return rows;
+}
+async function extendPendingBoldReservation(id) {
+  await pool.execute(
+    "UPDATE auction_bid_reservations SET expires_at = DATE_ADD(NOW(), INTERVAL 120 MINUTE) WHERE id = ? AND status = 'pending' AND user_id IS NOT NULL AND user_id NOT LIKE 'guest:%'",
+    [id]
+  );
 }
 async function reservationStatus(id, userId) {
   const [rows] = await pool.execute(
@@ -543,7 +549,7 @@ async function paymentHistory(status) {
   const list = Array.isArray(status) ? status : [status];
   const placeholders = list.map(() => "?").join(",");
   const [rows] = await pool.execute(
-    `SELECT r.id, r.auction_id AS auctionId, a.title, r.user_id AS userId, r.cost, r.quantity, r.guest_details AS guestDetails, r.payment_reference AS paymentReference, r.status, r.created_at AS createdAt FROM auction_bid_reservations r LEFT JOIN auctions a ON a.id = r.auction_id WHERE r.status IN (${placeholders}) AND (r.status <> 'review' OR r.expires_at > NOW()) ORDER BY r.created_at DESC LIMIT 200`,
+    `SELECT r.id, r.auction_id AS auctionId, a.title, r.user_id AS userId, r.cost, r.quantity, r.guest_details AS guestDetails, r.payment_reference AS paymentReference, r.status, r.created_at AS createdAt, r.expires_at AS expiresAt FROM auction_bid_reservations r LEFT JOIN auctions a ON a.id = r.auction_id WHERE r.status IN (${placeholders}) AND (r.status NOT IN ('pending','review') OR r.expires_at > NOW()) ORDER BY r.created_at DESC LIMIT 200`,
     list
   );
   return rows.map(paymentRow);
@@ -597,6 +603,10 @@ async function userActivity(userId) {
     "SELECT r.id, r.auction_id AS auctionId, r.cost, r.quantity, r.payment_reference AS paymentReference, r.created_at AS createdAt, a.payload FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.user_id = ? AND r.status = 'rejected' ORDER BY r.created_at DESC LIMIT 50",
     [userId]
   );
+  const [pendingRows] = await pool.execute(
+    "SELECT r.id, r.auction_id AS auctionId, r.cost, r.quantity, r.payment_reference AS paymentReference, r.status, r.created_at AS createdAt, r.expires_at AS expiresAt, a.payload FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.user_id = ? AND r.status IN ('pending','review') AND r.expires_at > NOW() ORDER BY r.created_at DESC LIMIT 100",
+    [userId]
+  );
   const userBidsMap = new Map(userAuctionTotals.map(r => [Number(r.auction_id), Number(r.total)]));
   const userCostMap = new Map(userAuctionTotals.map(r => [Number(r.auction_id), Number(r.totalCost)]));
   const winnerMap = new Map();
@@ -637,6 +647,25 @@ async function userActivity(userId) {
       inProgress: myAuctions.filter(a => a.status === "En curso"),
       won: myAuctions.filter(a => a.status === "Ganada"),
       lost: myAuctions.filter(a => a.status === "Perdida"),
+      pending: pendingRows.map(row => {
+        const a = decode(row);
+        return {
+          id: row.id,
+          reservationId: row.id,
+          auctionId: row.auctionId,
+          title: a.title,
+          category: a.category,
+          image: a.image,
+          img: a.img,
+          userBids: Number(row.quantity),
+          totalCost: Number(row.cost),
+          paymentReference: row.paymentReference,
+          createdAt: row.createdAt,
+          expiresAt: row.expiresAt,
+          reservationStatus: row.status,
+          status: row.status === "review" ? "Pago por revisar" : "Pendiente de pago",
+        };
+      }),
       rejected: rejectedRows.map(row => {
         const a = decode(row);
         return {
@@ -705,4 +734,4 @@ async function adminOverview() {
       sold: a.soldBids || 0, total: a.plan.totalBids, status: a.status }))
   };
 }
-module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, reservationStatus, changeReservation, resolveBoldWebhook, reconcileBoldPayments, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };
+module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, extendPendingBoldReservation, reservationStatus, changeReservation, resolveBoldWebhook, reconcileBoldPayments, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };

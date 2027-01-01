@@ -97,7 +97,7 @@ router.post("/admin/payments/bold/reconcile", validateJwtAdmin, databaseRequired
   res.json({ ok: true, auction: result.auction, payments: (result.payments || []).map(({ paymentId, reservationId, status, alreadyApproved }) => ({ paymentId, reservationId, status, alreadyApproved })) });
 }));
 router.get("/admin/payments/:status", validateJwtAdmin, databaseRequired, route(async (req, res) => {
-  const statuses = { pending: "review", approved: "confirmed", rejected: ["rejected", "cancelled"], cancelled: ["rejected", "cancelled"], expired: "expired" };
+  const statuses = { pending: ["pending", "review"], approved: "confirmed", rejected: ["rejected", "cancelled"], cancelled: ["rejected", "cancelled"], expired: "expired" };
   const status = Object.prototype.hasOwnProperty.call(statuses, req.params.status) ? statuses[req.params.status] : null;
   if (!status) return res.status(400).json({ ok: false, message: "Estado inválido." });
   res.json({ ok: true, payments: await repository.paymentHistory(status) });
@@ -154,12 +154,39 @@ async function boldSession(req, res, userId) {
 }
 router.get("/reservations/:reservationId/bold", validateJwt, databaseRequired, route((req, res) => boldSession(req, res, req.id)));
 router.get("/guest/reservations/:reservationId/bold", databaseRequired, route((req, res) => boldSession(req, res, null)));
-router.get("/reservations/:reservationId/status", validateJwt, databaseRequired, route(async (req, res) => {
-  res.json({ ok: true, ...await repository.reservationStatus(req.params.reservationId, req.id) });
-}));
-router.get("/guest/reservations/:reservationId/status", databaseRequired, route(async (req, res) => {
-  res.json({ ok: true, ...await repository.reservationStatus(req.params.reservationId, null) });
-}));
+async function reservationStatus(req, res, userId) {
+  const result = await repository.reservationStatus(req.params.reservationId, userId);
+  let boldPaymentStatus = null;
+
+  // An ACTIVE payment link only means the checkout is available. Bold's
+  // PENDING/PROCESSING states mean the buyer has actually started payment.
+  if (result.status === "pending" && boldEnabled()) {
+    try {
+      const reservation = await repository.boldCheckout(req.params.reservationId, userId);
+      const paymentLink = String(reservation.payment_reference || "");
+      if (paymentLink.startsWith("LNK_")) {
+        const payment = await getPaymentLink(paymentLink);
+        boldPaymentStatus = String(payment?.status || payment?.payment_status || "")
+          .trim()
+          .toUpperCase() || null;
+        if (userId !== null && ["PENDING", "PROCESSING"].includes(boldPaymentStatus)) {
+          await repository.extendPendingBoldReservation(req.params.reservationId);
+        }
+      }
+    } catch {
+      // Keep reservation polling available if Bold's status API is temporarily
+      // unavailable; the webhook and the regular payment sync remain active.
+    }
+  }
+
+  res.json({ ok: true, ...result, boldPaymentStatus });
+}
+router.get("/reservations/:reservationId/status", validateJwt, databaseRequired, route((req, res) =>
+  reservationStatus(req, res, req.id)
+));
+router.get("/guest/reservations/:reservationId/status", databaseRequired, route((req, res) =>
+  reservationStatus(req, res, null)
+));
 router.post("/reservations/:reservationId/user/:action", validateJwt, databaseRequired, route(async (req, res) => {
   if (!["submit", "cancel"].includes(req.params.action)) return res.status(400).json({ ok: false });
   const { recipientId, ...result } = await repository.changeReservation(req.params.reservationId, req.id, req.params.action, req.body.reference);

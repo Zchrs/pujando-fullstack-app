@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import axios from "axios";
 import { ClientPanelIcon } from "../../../components/ClientPanelIcon";
+import { Tabs } from "../../../components/Tabs";
+import { BidPurchaseDialog } from "../../../components/BidPurchaseDialog";
 import { resolveAuctionImage } from "../../../components/AuctionCard";
 import { useRealtimeVersion } from "../../../hooks/useRealtimeVersion";
 
@@ -10,7 +12,7 @@ const API = (
   import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api"
 ).replace(/\/$/, "");
 const base = "/client/dashboard";
-const money = (n) => "COP " + Number(n).toLocaleString("es-CO");
+const money = (n) => "COP " + Number(n || 0).toLocaleString("es-CO");
 function favoritesCount() {
   try {
     const ids = JSON.parse(localStorage.getItem("auctionFavorites") || "[]");
@@ -43,45 +45,50 @@ function useActivity() {
   }, [attempt, version]);
   return { data, error, retry: () => setAttempt((n) => n + 1) };
 }
-function ActivityList({ items }) {
+function ActivityList({ items, emptyText, onContinuePayment }) {
   return items.length ? (
     <div className="cp-activity-list">
       {items.map((item) => (
-        <Link
-          key={item.id}
-          to={"/auctions/" + item.auctionId}
-          className="cp-activity-row">
-          <img src={resolveAuctionImage(item)} alt="" />
-          <div className="cp-activity-info">
-            <strong>{item.title}</strong>
-            <small>{item.category}</small>
-            <span>{money(item.cost)}</span>
-            {item.standingText && (
-              <small
-                className={
-                  "cp-standing " + (item.isLeading ? "leading" : "behind")
-                }>
-                {item.standingText}
-              </small>
-            )}
-          </div>
-          <span
-            className={
-              "cp-status " +
-              (item.status === "Ganada"
-                ? "won"
-                : item.status === "Activa"
-                  ? "live"
-                  : "")
-            }>
-            {item.status}
-          </span>
-        </Link>
+        <div key={item.id} className="cp-activity-row" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Link to={"/auctions/" + item.auctionId} style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, color: "inherit", textDecoration: "none" }}>
+            <img src={resolveAuctionImage(item)} alt="" />
+            <div className="cp-activity-info">
+              <strong>{item.title}</strong>
+              <small>{item.category} · {item.userBids || item.quantity || 0} {(item.userBids || item.quantity || 0) === 1 ? "puja" : "pujas"}</small>
+              <span>{money(item.cost ?? item.totalCost)}</span>
+              {item.standingText && (
+                <small className={"cp-standing " + (item.isLeading ? "leading" : "behind")}>
+                  {item.standingText}
+                </small>
+              )}
+              {item.reservationStatus === "review" && <small>Comprobante enviado · {item.paymentReference || ""}</small>}
+            </div>
+            <span
+              className={
+                "cp-status " +
+                (item.status === "Ganada"
+                  ? "won"
+                  : item.status === "Activa"
+                    ? "live"
+                    : "")
+              }>
+              {item.status}
+            </span>
+          </Link>
+          {onContinuePayment && item.reservationStatus === "pending" && String(item.paymentReference || "").startsWith("LNK_") && (
+            <button
+              type="button"
+              style={{ border: 0, borderRadius: 9, padding: "10px 14px", background: "#ffc107", color: "#17191d", fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
+              onClick={() => onContinuePayment(item)}>
+              Continuar pago
+            </button>
+          )}
+        </div>
       ))}
     </div>
   ) : (
     <div className="cp-empty">
-      Aún no tienes pujas confirmadas.{" "}
+      {emptyText || "Aún no tienes pujas confirmadas."}{" "}
       <Link to="/auctions">Explorar subastas</Link>
     </div>
   );
@@ -272,6 +279,8 @@ export function ClientDashboard() {
 }
 export function ClientBidHistory({ history = false }) {
   const { data, error, retry } = useActivity();
+  const [resume, setResume] = useState(null);
+  const pending = data?.myAuctions?.pending || [];
   return (
     <section className="cp-panel cp-dashboard">
       <h1>{history ? "Historial" : "Mis pujas"}</h1>
@@ -280,12 +289,58 @@ export function ClientBidHistory({ history = false }) {
           No se pudo cargar la actividad.{" "}
           <button onClick={retry}>Reintentar</button>
         </p>
+      ) : data && history ? (
+        <ActivityList items={data.recent || []} emptyText="Aún no tienes pujas aprobadas." />
       ) : data ? (
-        <ActivityList items={data.recent} />
+        <Tabs tabs={[
+          {
+            label: "Pujas aprobadas",
+            content: <ActivityList
+              items={[
+                ...(data.myAuctions?.inProgress || []),
+                ...(data.myAuctions?.won || []),
+                ...(data.myAuctions?.lost || []),
+              ]}
+              emptyText="Aún no tienes pujas aprobadas."
+            />,
+          },
+          {
+            label: "Pendientes",
+            content: <ActivityList
+              items={pending}
+              emptyText="No tienes compras de pujas pendientes."
+              onContinuePayment={(item) => setResume({
+                item: { ...item, id: item.auctionId },
+                reservation: {
+                  id: item.reservationId,
+                  cost: item.totalCost,
+                  quantity: item.userBids,
+                  expiresAt: item.expiresAt,
+                  paymentReference: item.paymentReference,
+                },
+              })}
+            />,
+          },
+          {
+            label: "Pujas rechazadas",
+            content: <ActivityList
+              items={data.myAuctions?.rejected || []}
+              emptyText="No tienes pujas o pagos rechazados."
+            />,
+          },
+        ]} />
       ) : (
         <p>Cargando actividad…</p>
       )}
-      {data?.bids > 50 && <p>Se muestran las 50 pujas más recientes.</p>}
+      {history && data?.bids > 50 && <p>Se muestran las 50 pujas más recientes.</p>}
+      {resume && !history && (
+        <BidPurchaseDialog
+          item={resume.item}
+          initialReservation={resume.reservation}
+          onClose={() => setResume(null)}
+          onUpdate={retry}
+        />
+      )}
     </section>
   );
 }

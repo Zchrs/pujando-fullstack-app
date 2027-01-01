@@ -83,15 +83,16 @@ function BrebDetails({
   );
 }
 
-export function BidPurchaseDialog({ item, onClose, onUpdate }) {
+export function BidPurchaseDialog({ item, initialReservation = null, onClose, onUpdate }) {
   const version = useRealtimeVersion();
-  const [reservation, setReservation] = useState(null);
+  const [reservation, setReservation] = useState(initialReservation);
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [boldConfirmed, setBoldConfirmed] = useState(false);
   const [boldRejected, setBoldRejected] = useState(false);
+  const [boldPaymentStatus, setBoldPaymentStatus] = useState(null);
   const [paymentTab, setPaymentTab] = useState("default");
   const [cryptoWallets, setCryptoWallets] = useState([]);
   const [cryptoCoin, setCryptoCoin] = useState("USDT");
@@ -110,7 +111,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
   const [checkout, setCheckout] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
-  const [quantity, setQuantity] = useState("1");
+  const [quantity, setQuantity] = useState(String(initialReservation?.quantity || 1));
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -317,7 +318,11 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
         })
         .then(({ data }) => {
           if (!active) return;
-          if (data.status === "confirmed") {
+          setBoldPaymentStatus(data.boldPaymentStatus || null);
+          if (
+            data.status === "confirmed" ||
+            ["PAID", "APPROVED"].includes(data.boldPaymentStatus)
+          ) {
             if (data.auction) onUpdate?.(data.auction);
             setBoldConfirmed(true);
             setSubmitted(true);
@@ -403,12 +408,13 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
   }
   const boldPaymentInProgress =
     provider === "bold" &&
-    Boolean(checkout) &&
+    ["PENDING", "PROCESSING"].includes(boldPaymentStatus) &&
     !boldConfirmed &&
     !boldRejected &&
     remaining !== 0;
+  const preventBoldCancel = boldPaymentInProgress && session !== "guest";
   function close() {
-    if (boldPaymentInProgress) return;
+    if (preventBoldCancel) return;
     if (busy) return;
     if (reservation && !submitted && remaining !== 0) void act("cancel");
     else onClose();
@@ -699,7 +705,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
                   ) : (
                     <p>Cargando botón de Bold…</p>
                   )}
-                  {boldPaymentInProgress && (
+                  {preventBoldCancel && (
                     <p
                       className="bp-payment-progress"
                       role="status"
@@ -962,7 +968,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
           {!submitted && (
             <button
               className="bp-secondary"
-              disabled={busy || boldPaymentInProgress}
+              disabled={busy || preventBoldCancel}
               onClick={close}>
               {boldConfirmed ? "Cerrar" : "Cancelar"}
             </button>

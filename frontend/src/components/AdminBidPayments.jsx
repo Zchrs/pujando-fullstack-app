@@ -6,8 +6,8 @@ import { confirmAdminAction } from "../utils/confirmAdminAction";
 
 const API = (import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const headers = () => ({ "x-token": localStorage.getItem("tokenAdmin") || sessionStorage.getItem("tokenAdmin") });
-const labels = { pending: "Pendientes de revisión", approved: "Aprobadas", rejected: "Canceladas", cancelled: "Canceladas", expired: "Vencidas" };
-const paymentStates = { pending: "Reserva sin confirmar", review: "Pendiente de revisión", confirmed: "Aprobada",
+const labels = { pending: "Pendientes de confirmar", approved: "Aprobadas", rejected: "Canceladas", cancelled: "Canceladas", expired: "Vencidas" };
+const paymentStates = { pending: "Sin confirmar", review: "Pendiente de revisión", confirmed: "Aprobada",
   rejected: "Rechazada", cancelled: "Cancelada", expired: "Vencida" };
 const money = value => "COP " + Number(value).toLocaleString("es-CO");
 const date = value => value ? new Date(value).toLocaleString("es-CO") : "—";
@@ -75,7 +75,7 @@ export function AdminBidPayments({ status }) {
   }
   return <section className="ap-payment-reviews">
     <div className="ap-card-head">
-      <div><h2>{status === "all" ? "Pagos de pujas" : "Pujas · " + labels[status]}</h2><p>{status === "all" ? "Todos los registros de compras y reservas de pujas." : status === "pending" ? "Verifica la referencia antes de resolver cada pago." : "Historial de pujas " + labels[status].toLowerCase() + "."}</p></div>
+      <div><h2>{status === "all" ? "Pagos de pujas" : "Pujas · " + labels[status]}</h2><p>{status === "all" ? "Todos los registros de compras y reservas de pujas." : status === "pending" ? "Reservas sin confirmar y comprobantes que esperan revisión." : "Historial de pujas " + labels[status].toLowerCase() + "."}</p></div>
       <button className="ap-action secondary" disabled={!!busy} onClick={() => setAttempt(n => n + 1)}>Actualizar</button>
     </div>
     {status === "all" && <div className="ap-bold-reconcile">
@@ -99,7 +99,7 @@ export function AdminBidPayments({ status }) {
         {row.status && <small>Estado · {paymentStates[row.status] || row.status}</small>}
         <small>Registro · {date(row.createdAt)}</small></div>
       <b>{money(row.cost)}</b>
-      {(status === "pending" || (status === "all" && row.status === "review")) && <div className="ap-payment-actions">
+      {row.status === "review" && (status === "pending" || status === "all") && <div className="ap-payment-actions">
         <button className="ap-action" disabled={!!busy} onClick={() => resolve(row, "confirm")}>Aprobar pago</button>
         <button className="ap-action secondary" disabled={!!busy} onClick={() => resolve(row, "reject")}>Rechazar</button>
       </div>}

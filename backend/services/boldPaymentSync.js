@@ -9,6 +9,9 @@ async function syncPendingBoldPayments(io) {
     try {
       const link = await getPaymentLink(reservation.paymentLink);
       const status = String(link?.status || link?.payment_status || "").toUpperCase();
+      if (["PENDING", "PROCESSING"].includes(status) && reservation.userId && !String(reservation.userId).startsWith("guest:")) {
+        await repository.extendPendingBoldReservation(reservation.id);
+      }
       if (status !== "PAID" && status !== "APPROVED") continue;
       const paidTotal = Number(link?.total ?? link?.amount?.total);
       if (Number.isFinite(paidTotal) && Math.round(paidTotal) !== Math.round(Number(reservation.cost))) {

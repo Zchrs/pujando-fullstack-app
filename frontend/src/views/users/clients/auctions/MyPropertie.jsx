@@ -28,34 +28,31 @@ function AuctionTabList({ items, emptyText, loading, error, retry }) {
     <div className="cp-activity-list">
       {items.map((item) => (
         <Link key={item.id} to={`/auctions/${item.auctionId}`} className="cp-activity-row">
-          <img src={resolveAuctionImage(item)} alt="" />
-          <div className="cp-activity-info">
-            <strong>{item.title}</strong>
-            <small>
-              {item.category} · {item.userBids} {item.userBids === 1 ? "puja" : "pujas"}
-            </small>
-            <span>{money(item.totalCost)}</span>
-            {item.standingText && (
-              <small className={"cp-standing " + (item.isLeading ? "leading" : "behind")}>
-                {item.standingText}
+            <img src={resolveAuctionImage(item)} alt="" />
+            <div className="cp-activity-info">
+              <strong>{item.title}</strong>
+              <small>
+                {item.category} · {item.userBids} {item.userBids === 1 ? "puja" : "pujas"}
               </small>
-            )}
-            {item.paymentReference && (
-              <small>Referencia: {item.paymentReference}</small>
-            )}
-          </div>
-          <span
-            className={
-              "cp-status " +
-              (item.status === "Ganada"
-                ? "won"
-                : item.status === "En curso"
-                  ? "live"
-                  : "")
-            }
-          >
-            {item.status}
-          </span>
+              <span>{money(item.totalCost)}</span>
+              {item.standingText && (
+                <small className={"cp-standing " + (item.isLeading ? "leading" : "behind")}>
+                  {item.standingText}
+                </small>
+              )}
+            </div>
+            <span
+              className={
+                "cp-status " +
+                (item.status === "Ganada"
+                  ? "won"
+                  : item.status === "En curso"
+                    ? "live"
+                    : "")
+              }
+            >
+              {item.status}
+            </span>
         </Link>
       ))}
     </div>
@@ -68,7 +65,6 @@ export const MyPropertie = () => {
     inProgress: [],
     won: [],
     lost: [],
-    rejected: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -88,7 +84,6 @@ export const MyPropertie = () => {
             inProgress: grouped.inProgress || [],
             won: grouped.won || [],
             lost: grouped.lost || [],
-            rejected: grouped.rejected || [],
           });
         }
       })
@@ -110,11 +105,11 @@ export const MyPropertie = () => {
 
   const tabs = [
     {
-      label: "En curso",
+      label: "Subastas activas",
       content: (
         <AuctionTabList
           items={myAuctions.inProgress}
-          emptyText="No tienes subastas en curso en este momento."
+          emptyText="No tienes subastas activas en las que hayas comprado pujas."
           loading={loading}
           error={error}
           retry={retry}
@@ -122,35 +117,11 @@ export const MyPropertie = () => {
       ),
     },
     {
-      label: "Ganadas",
+      label: "Subastas terminadas",
       content: (
         <AuctionTabList
-          items={myAuctions.won}
-          emptyText="Aún no tienes subastas ganadas."
-          loading={loading}
-          error={error}
-          retry={retry}
-        />
-      ),
-    },
-    {
-      label: "Perdidas",
-      content: (
-        <AuctionTabList
-          items={myAuctions.lost}
-          emptyText="No tienes subastas perdidas."
-          loading={loading}
-          error={error}
-          retry={retry}
-        />
-      ),
-    },
-    {
-      label: "Rechazadas",
-      content: (
-        <AuctionTabList
-          items={myAuctions.rejected}
-          emptyText="No tienes pujas o pagos rechazados."
+          items={[...myAuctions.won, ...myAuctions.lost]}
+          emptyText="Aún no tienes subastas terminadas."
           loading={loading}
           error={error}
           retry={retry}

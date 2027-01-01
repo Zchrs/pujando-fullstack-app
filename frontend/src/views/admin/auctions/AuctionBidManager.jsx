@@ -35,7 +35,6 @@ const initial = {
 export function AuctionBidManager() {
   const version = useRealtimeVersion();
   const [form, setForm] = useState(initial);
-  const [reviews, setReviews] = useState([]);
   const [closed, setClosed] = useState([]);
   const [published, setPublished] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -88,14 +87,10 @@ export function AuctionBidManager() {
         localStorage.getItem("tokenAdmin") ||
         sessionStorage.getItem("tokenAdmin");
       const options = { headers: { "x-token": token } };
-      const [reviewsResponse, closedResponse] = await Promise.all([
-        axios.get(API + "/auctions/admin/reviews", options),
-        axios.get(API + "/auctions/admin/closed", options),
-      ]);
-      setReviews(reviewsResponse.data.reviews);
+      const closedResponse = await axios.get(API + "/auctions/admin/closed", options);
       setClosed(closedResponse.data.auctions);
     } catch {
-      setMessage("No se pudieron cargar los pagos pendientes.");
+      setMessage("No se pudieron cargar las subastas finalizadas.");
     }
   }, []);
   useEffect(() => {
@@ -176,35 +171,6 @@ export function AuctionBidManager() {
       resetEditor(); void loadPublished();
     } catch (err) {
       setMessage(err.response?.data?.message || (editing != null ? "No se pudo actualizar la subasta." : "No se pudo crear la subasta."));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function review(row, action) {
-    const isApproval = action === "confirm";
-    const confirmed = await confirmAdminAction({
-      title: isApproval ? "¿Confirmar el pago?" : "¿Rechazar el pago?",
-      text: `Subasta #${row.auctionId} · ${row.quantity || 1} pujas · ${money(row.cost)}.`,
-      confirmText: isApproval ? "Confirmar pago" : "Rechazar pago",
-      danger: !isApproval,
-    });
-    if (!confirmed) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      await axios.post(
-        API + "/auctions/reservations/" + row.id + "/admin/" + action,
-        {},
-        { headers },
-      );
-      setMessage(
-        action === "confirm"
-          ? "Pago confirmado y puja vendida."
-          : "Pago rechazado.",
-      );
-      await load();
-    } catch (err) {
-      setMessage(err.response?.data?.message || "No se pudo resolver el pago.");
     } finally {
       setBusy(false);
     }
@@ -365,27 +331,10 @@ export function AuctionBidManager() {
           <p>{a.category} · {a.status === "open" ? "Activa" : "Finalizada"}</p></div>
           <button type="button" disabled={busy} onClick={() => editAuction(a)}>Editar</button></article>)}
       </section>
-      <h2>Pagos por revisar</h2>
+      <h2>Subastas finalizadas</h2>
       <button type="button" onClick={load} disabled={busy}>
         Actualizar
       </button>
-      {reviews.length === 0 && <p>No hay pagos pendientes de revisión.</p>}
-      {reviews.map((r) => (
-        <article key={r.id}>
-          <p>
-            Subasta #{r.auctionId} · {r.quantity || 1} pujas · {money(r.cost)} ·
-            Usuario {r.userId}
-          </p>
-          <p>Referencia · {r.paymentReference}</p>
-          <button disabled={busy} onClick={() => review(r, "confirm")}>
-            Confirmar pago verificado
-          </button>
-          <button disabled={busy} onClick={() => review(r, "reject")}>
-            Rechazar
-          </button>
-        </article>
-      ))}
-      <h2>Subastas finalizadas</h2>
       {closed.length === 0 && <p>Aún no hay subastas finalizadas.</p>}
       {closed.map((a) => (
         <article key={a.id}>
