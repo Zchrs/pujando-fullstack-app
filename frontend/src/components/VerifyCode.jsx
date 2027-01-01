@@ -139,9 +139,14 @@ export const VerifyCode = () => {
     
     setLoading(true);
     try {
-      const response = await fetch(`${verifyUrlBase}/${encodeURIComponent(token)}`, {
+      let response = await fetch(`${verifyUrlBase}/${encodeURIComponent(token)}`, {
         method: 'GET', headers: { Accept: "application/json" }
       });
+      if (response.status === 404) {
+        response = await fetch(`${apiBase}/users/auth/verify/${encodeURIComponent(token)}`, {
+          method: "GET", headers: { Accept: "application/json" }
+        });
+      }
       const data = await readJson(response);
       
       const result = { ...data, success: data.success ?? response.ok };

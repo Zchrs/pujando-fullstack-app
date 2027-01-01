@@ -128,15 +128,25 @@ const createUser = async (req, res) => {
 
 const verifyUser = async (req, res) => {
   const { token } = req.params;
+  let connection;
 
   try {
+    connection = await mysqls.createConnection({
+      host: process.env.DB_HOST,
+      port: Number(process.env.DB_PORT || 3306),
+      user: process.env.DB_USERNAME,
+      password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME,
+    });
     const [rows] = await connection.query(
       'SELECT * FROM users WHERE verificationToken = ?',
       [token]
     );
 
     if (rows.length === 0) {
-      return res.status(400).json({ message: 'Invalid token or user already verified.' });
+      const [verified] = await connection.query('SELECT id FROM users WHERE id = ? AND isVerified = 1', [token]);
+      if (verified.length) return res.status(200).json({ success: true, message: 'El correo ya está verificado' });
+      return res.status(400).json({ success: false, message: 'Token inválido o expirado.' });
     }
 
     await connection.query(
@@ -145,10 +155,12 @@ const verifyUser = async (req, res) => {
     );
 
     await publish(req, [{ audience: "admin", kind: "user", title: "Cliente verificado", message: rows[0].name + " " + rows[0].lastname }]);
-    res.status(200).json({ message: 'User verified successfully.' });
+    res.status(200).json({ success: true, message: 'Correo verificado exitosamente.' });
   } catch (error) {
     console.error('Error verifying user:', error);
     res.status(500).json({ message: 'Internal server error.' });
+  } finally {
+    if (connection) await connection.end().catch(() => {});
   }
 };
 
