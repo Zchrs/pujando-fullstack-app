@@ -14,14 +14,32 @@ async function sendVerificationEmail({ id, name, email, verificationToken }) {
 
   await sendMail({
     to: email,
-    subject: "Verifica tu correo electrónico - Pujando",
-    text: `Hola ${name}, verifica tu correo en Pujando abriendo este enlace: ${verifyUrl}`,
+    subject: "Verifica tu correo electrónico - Pujando.co",
+    text: `Hola ${name}, verifica tu correo en Pujando.co abriendo este enlace: ${verifyUrl}`,
     html: `
-      <p>Hola ${name}, por favor verifica tu correo:</p>
-      <a href="${verifyUrl}">Haz clic aquí para verificar</a>
-      <p>O copia esta URL en tu navegador:</p>
-      <p>${verifyUrl}</p>
-    `,
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#0D0F12;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;">
+  <tr><td align="center">
+    <table role="presentation" width="100%" style="max-width:520px;background-color:#181B20;border:1px solid #2A2E37;border-top:4px solid #FFC107;border-radius:16px;" cellpadding="0" cellspacing="0">
+      <tr><td style="padding:36px 36px 8px 36px;text-align:center;">
+        <div style="font-size:22px;font-weight:800;color:#FFFFFF;letter-spacing:-0.01em;">Pujando<span style="color:#FFC107;">.co</span></div>
+      </td></tr>
+      <tr><td style="padding:12px 36px 0 36px;text-align:center;">
+        <div style="font-size:20px;font-weight:800;color:#FFFFFF;">Verifica tu correo electrónico</div>
+        <p style="margin:12px 0 0 0;font-size:14px;line-height:1.6;color:#9CA3AF;">Hola <span style="color:#EDEDEF;font-weight:700;">${name}</span>, confirma tu dirección de correo para activar tu cuenta y empezar a pujar.</p>
+      </td></tr>
+      <tr><td style="padding:26px 36px 8px 36px;text-align:center;">
+        <a href="${verifyUrl}" style="display:inline-block;background-color:#FFC107;color:#111318;font-size:15px;font-weight:800;text-decoration:none;padding:14px 30px;border-radius:10px;">Verificar mi correo</a>
+      </td></tr>
+      <tr><td style="padding:16px 36px 24px 36px;text-align:center;">
+        <p style="margin:0 0 8px 0;font-size:12px;line-height:1.6;color:#9CA3AF;">Si el botón no funciona, copia y pega este enlace en tu navegador:</p>
+        <p style="margin:0;font-size:12px;line-height:1.5;word-break:break-all;"><a href="${verifyUrl}" style="color:#FFC107;text-decoration:underline;">${verifyUrl}</a></p>
+      </td></tr>
+      <tr><td style="padding:24px 36px 32px 36px;text-align:center;border-top:1px solid #262A33;">
+        <p style="margin:0;font-size:12px;color:#71717A;">Pujando.co · Subastas en vivo</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>`,
   });
 }
 
