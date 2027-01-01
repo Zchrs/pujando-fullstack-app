@@ -94,6 +94,7 @@ app.use(express.json());
 // Configurar Express para servir archivos estáticos
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.resolve('uploads')));
 
 // Definir rutas
 app.use('/api/admin/auth', require('./routes/admin'));
