@@ -157,7 +157,7 @@ async function reserve(id, userId, quantity = 1, expectedTotal, guest = null) {
     await connection.execute(
       "INSERT INTO auction_bid_reservations (id, auction_id, user_id, cost, quantity, guest_details, highest_bid, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', DATE_ADD(NOW(), INTERVAL ? MINUTE))",
       [reservation.id, id, guest ? "guest:" + randomUUID() : userId, reservation.cost, quantity,
-        guest ? JSON.stringify(guest) : null, quote.costs[quantity - 1], guest ? 5 : 2]
+        guest ? JSON.stringify(guest) : null, quote.costs[quantity - 1], 120]
     );
     await connection.query("INSERT INTO auction_bid_slots (auction_id, slot_index, reservation_id, unit_cost) VALUES ?",
       [positions.map((position, i) => [id, position, reservation.id, quote.costs[i]])]);
@@ -279,11 +279,11 @@ async function boldCheckout(id, userId) {
 }
 async function reservationStatus(id, userId) {
   const [rows] = await pool.execute(
-    "SELECT id, auction_id, user_id, guest_details, status FROM auction_bid_reservations WHERE id = ?", [id]);
+    "SELECT id, auction_id, user_id, guest_details, status, expires_at FROM auction_bid_reservations WHERE id = ?", [id]);
   const row = rows[0];
   if (!row || (userId === null ? !row.guest_details : String(row.user_id) !== String(userId))) fail("Reserva no encontrada.", 404);
   const auction = row.status === "confirmed" ? await get(row.auction_id) : null;
-  return { status: row.status, auction };
+  return { status: row.status, expiresAt: row.expires_at, auction };
 }
 async function changeReservation(reservationId, userId, action, reference) {
   const [rows] = await pool.execute("SELECT auction_id FROM auction_bid_reservations WHERE id = ?", [reservationId]);
@@ -298,7 +298,7 @@ async function changeReservation(reservationId, userId, action, reference) {
         const ref = String(reference || "").trim();
         if (!ref || ref.length > 150) fail("Ingresa una referencia de pago válida.");
         await connection.execute(
-          "UPDATE auction_bid_reservations SET status = 'review', payment_reference = ?, expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE id = ?",
+          "UPDATE auction_bid_reservations SET status = 'review', payment_reference = ? WHERE id = ?",
           [ref, reservationId]
         );
       } else await connection.execute("UPDATE auction_bid_reservations SET status = 'cancelled' WHERE id = ?", [reservationId]);

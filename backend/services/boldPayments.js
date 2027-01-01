@@ -85,7 +85,8 @@ function parseBoldEvent(rawBody) {
   const text = Buffer.isBuffer(rawBody) ? rawBody.toString("utf8") : String(rawBody || "");
   const event = JSON.parse(text);
   const data = event?.data || {};
-  const orderId = data?.metadata?.reference || data?.order_id || event?.subject || null;
+  const orderId = data?.metadata?.reference || data?.metadata?.order_id || data?.reference ||
+    data?.order_id || data?.orderId || event?.subject || null;
   const paymentId = data?.payment_id || event?.id || orderId || null;
   return {
     event,

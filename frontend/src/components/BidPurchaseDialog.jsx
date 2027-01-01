@@ -47,6 +47,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [boldConfirmed, setBoldConfirmed] = useState(false);
+  const [boldRejected, setBoldRejected] = useState(false);
   const [paymentTab, setPaymentTab] = useState("default");
   const [cryptoWallets, setCryptoWallets] = useState([]);
   const [cryptoCoin, setCryptoCoin] = useState("USDT");
@@ -167,7 +168,11 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
             setBoldConfirmed(true);
             setSubmitted(true);
           } else if (data.status === "rejected") {
+            setBoldRejected(true);
+            setSubmitted(true);
             setError("El pago fue rechazado por Bold.");
+          } else if (data.status === "expired") {
+            setError("La reserva venció antes de que Bold confirmara el pago.");
           }
         })
         .catch(() => {});
@@ -203,7 +208,9 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
     } catch (err) { setError(err.response?.data?.message || "No se pudo actualizar la reserva."); }
     finally { setBusy(false); }
   }
+  const boldPaymentInProgress = provider === "bold" && Boolean(checkout) && !boldConfirmed && !boldRejected && remaining !== 0;
   function close() {
+    if (boldPaymentInProgress) return;
     if (busy) return;
     if (reservation && !submitted && remaining !== 0) void act("cancel");
     else onClose();
@@ -220,7 +227,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
     <section className="bp-dialog" role="dialog" aria-modal="true" aria-label="Comprar puja">
       <div className="bp-dialog-scroll" tabIndex={0} aria-label="Contenido de la compra">
       <h2>Comprar puja</h2><p>{item.title}</p>
-      {submitted ? <><p>{boldConfirmed ? "¡Pago aprobado por Bold! Tus pujas ya quedaron acreditadas." : "Referencia enviada. Las pujas contarán cuando el administrador confirme el pago."}</p>
+      {submitted ? <><p>{boldConfirmed ? "¡Pago aprobado por Bold! Tus pujas ya quedaron acreditadas." : boldRejected ? "Bold rechazó el pago. Puedes cerrar esta ventana e intentar de nuevo." : "Referencia enviada. Las pujas contarán cuando el administrador confirme el pago."}</p>
         <button onClick={onClose}>Cerrar</button></> : session === "checking" ? <p>Comprobando sesión…</p> :
         reservation ? <>
           {session === "guest" && <strong>Paso 2 de 2 · Información de pago</strong>}
@@ -323,6 +330,7 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
             </form>
           </div> : provider === "bold" ? <>
             {checkout ? <BoldCheckout checkout={checkout} /> : <p>Cargando botón de Bold…</p>}
+            {boldPaymentInProgress && <p className="bp-payment-progress" role="status" aria-live="polite">Realizando el pago, no cierre esta ventana hasta no finalizar el pago.</p>}
             <p className="bp-reserve-note">Completa el pago en Bold. Al confirmarse, tus pujas se aprobarán automáticamente.</p>
           </> : <><BrebDetails {...{ payment, copied, setCopied, qrFailed, setQrFailed, setError }} />
           <p className="bp-reserve-note">Escanea el QR o utiliza la llave para pagar. Envía la referencia antes de que venza la reserva.</p>
@@ -374,12 +382,12 @@ export function BidPurchaseDialog({ item, onClose, onUpdate }) {
             disabled={busy || !quote || quote.quantity !== selectedQuantity || item.status === "closed" || (provider !== "bold" && (!payment?.key || !payment?.qr || qrFailed))}
             onClick={session === "user" ? reserve : undefined}>
             {session === "guest" ? "Continuar al pago" : selectedQuantity === 1 ? "Pagar puja" : "Pagar pujas"}</button>
-          <p className="bp-reserve-note">Las pujas se reservarán por {session === "guest" ? 5 : 2} minutos. Paga ahora y consigue el precio actual.</p>
+          <p className="bp-reserve-note">Las pujas se reservarán por 2 horas. Paga ahora y consigue el precio actual.</p>
           {provider !== "bold" && <p className="bp-reserve-note">Pulsa el botón de pago antes de realizar la transferencia.</p>}
           {provider === "breb" && paymentStatus === "ready" && (!payment?.key || !payment?.qr) && <p className="bp-reserve-note">El administrador debe configurar la llave y el QR Bre-B.</p>}
         </>}
       {error && <p role="alert">{error}</p>}
-      {!submitted && <button className="bp-secondary" disabled={busy} onClick={close}>Cancelar</button>}
+      {!submitted && <button className="bp-secondary" disabled={busy || boldPaymentInProgress} onClick={close}>{boldConfirmed ? "Cerrar" : "Cancelar"}</button>}
       </div>
     </section>
   </div>;

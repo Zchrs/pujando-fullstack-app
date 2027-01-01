@@ -140,6 +140,18 @@
       font-size: 13px;
       line-height: 1.45;
     }
+
+    .bp-payment-progress {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 193, 7, 0.48);
+      border-radius: 10px;
+      background: rgba(255, 193, 7, 0.12);
+      color: #FFD75A;
+      font-size: 13px;
+      font-weight: 650;
+      line-height: 1.5;
+    }
   }
 
   &-payment-amount {

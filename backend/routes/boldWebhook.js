@@ -29,9 +29,10 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res, nex
       return res.status(400).json({ ok: false, message: "Payload JSON inválido." });
     }
 
-    const action = EVENT_ACTIONS[parsed.type];
+    const eventType = String(parsed.type || "").trim().toUpperCase();
+    const action = EVENT_ACTIONS[eventType];
     if (!action) {
-      return res.status(200).json({ ok: true, ignored: true, type: parsed.type });
+      return res.status(200).json({ ok: true, ignored: true, type: eventType });
     }
 
     if (!parsed.orderId) {
