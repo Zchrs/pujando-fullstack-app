@@ -5,7 +5,9 @@ const fs = require('fs');
 // const busboy = require('busboy');
 
 // Configuración de almacenamiento
-const uploadDir = path.join(__dirname, '../uploads');
+const uploadDir = process.env.UPLOAD_DIR
+  ? path.resolve(process.env.UPLOAD_DIR)
+  : path.join(__dirname, '../uploads');
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     if (!fs.existsSync(uploadDir)) {

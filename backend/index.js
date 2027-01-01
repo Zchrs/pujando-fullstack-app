@@ -93,6 +93,9 @@ app.use(express.json());
 
 // Configurar Express para servir archivos estáticos
 app.use(express.static(path.join(__dirname, 'public')));
+if (process.env.UPLOAD_DIR) {
+  app.use('/uploads', express.static(path.resolve(process.env.UPLOAD_DIR)));
+}
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/uploads', express.static(path.resolve('uploads')));
 
