@@ -374,6 +374,111 @@ async function resolveBoldWebhook(orderId, action, paymentReference) {
     return { found: true, alreadyResolved: false, status: finalStatus, recipientId: guestAccount?.userId || recipientId, guestAccount };
   });
 }
+async function reconcileBoldPayments(payments) {
+  if (!Array.isArray(payments) || payments.length < 1 || payments.length > 10) fail("Selecciona entre 1 y 10 transacciones.");
+  const seenPaymentIds = new Set();
+  const matches = [];
+  for (const payment of payments) {
+    const paymentId = String(payment.paymentId || "").trim();
+    const email = String(payment.payerEmail || "").trim().toLowerCase();
+    const amount = Math.round(Number(payment.amount));
+    if (!paymentId || !email || !Number.isSafeInteger(amount) || amount < 1) fail("Bold no devolvió una transacción completa.");
+    if (seenPaymentIds.has(paymentId)) fail("No repitas el mismo ID de transacción.");
+    seenPaymentIds.add(paymentId);
+
+    const [already] = await pool.execute("SELECT id, status FROM auction_bid_reservations WHERE payment_reference = ?", [paymentId]);
+    if (already.length) {
+      if (already[0].status === "confirmed") {
+        matches.push({ payment, reservationId: already[0].id, alreadyApproved: true });
+        continue;
+      }
+      fail("El ID de una transacción ya está asociado a otra reserva.", 409);
+    }
+
+    const [rows] = await pool.execute(
+      "SELECT r.id, r.auction_id, r.cost, r.quantity, r.guest_details, r.status, r.created_at, r.highest_bid, u.email AS account_email FROM auction_bid_reservations r LEFT JOIN users u ON u.id = r.user_id WHERE r.cost = ? AND r.status IN ('pending','review','expired') ORDER BY r.created_at DESC",
+      [amount]
+    );
+    const candidates = rows.filter(row => {
+      let guest = row.guest_details;
+      if (typeof guest === "string") { try { guest = JSON.parse(guest); } catch { guest = null; } }
+      const candidateEmail = String(guest?.email || row.account_email || "").trim().toLowerCase();
+      return candidateEmail && candidateEmail === email;
+    });
+    if (candidates.length !== 1) {
+      fail(candidates.length ? "Hay varias reservas con el mismo correo y monto; no se pueden asociar automáticamente." :
+        "No encontré una reserva pendiente con el mismo correo y monto que Bold.", 409);
+    }
+    matches.push({ payment, reservationId: candidates[0].id, auctionId: candidates[0].auction_id, alreadyApproved: false });
+  }
+
+  const toApply = matches.filter(match => !match.alreadyApproved);
+  if (!toApply.length) return { payments: matches.map(match => ({ paymentId: match.payment.paymentId, status: "confirmed", alreadyApproved: true })) };
+  const auctionId = toApply[0].auctionId;
+  if (toApply.some(match => Number(match.auctionId) !== Number(auctionId))) fail("Las transacciones corresponden a subastas distintas; concílialas por separado.");
+
+  const result = await transaction(auctionId, async (connection, auction) => {
+    if (auction.status !== "open") fail("La subasta ya cerró; requiere conciliación manual.", 409);
+    const reservationIds = toApply.map(match => match.reservationId);
+    const placeholders = reservationIds.map(() => "?").join(",");
+    const [entries] = await connection.execute(
+      `SELECT * FROM auction_bid_reservations WHERE id IN (${placeholders}) FOR UPDATE`, reservationIds
+    );
+    if (entries.length !== reservationIds.length) fail("Una reserva cambió mientras se conciliaba.", 409);
+    const entryMap = new Map(entries.map(entry => [String(entry.id), entry]));
+    const originalSlots = new Map();
+    const [slotRows] = await connection.execute(
+      `SELECT reservation_id, slot_index, unit_cost FROM auction_bid_slots WHERE reservation_id IN (${placeholders}) ORDER BY slot_index`, reservationIds
+    );
+    for (const slot of slotRows) {
+      const key = String(slot.reservation_id);
+      if (!originalSlots.has(key)) originalSlots.set(key, []);
+      originalSlots.get(key).push({ position: Number(slot.slot_index), cost: Number(slot.unit_cost) });
+    }
+    for (const entry of entries) {
+      if (!["pending", "review", "expired"].includes(entry.status)) fail("Una reserva ya no se puede recuperar.", 409);
+    }
+    await connection.execute(`DELETE FROM auction_bid_slots WHERE reservation_id IN (${placeholders})`, reservationIds);
+    const occupied = await occupiedPositions(connection, auctionId);
+    const ordered = [...toApply].sort((a, b) => new Date(a.payment.createdAt || 0) - new Date(b.payment.createdAt || 0));
+    const applied = [];
+    for (const match of ordered) {
+      const entry = entryMap.get(String(match.reservationId));
+      const quantity = Number(entry.quantity || 1);
+      const positions = freePositions(auction.plan.totalBids, occupied, quantity);
+      if (!positions) fail("No quedan posiciones disponibles para recuperar todas las pujas pagadas.", 409);
+      const quote = quotePositions(auction.plan, positions);
+      const previous = originalSlots.get(String(entry.id)) || [];
+      let costs = previous.length === quantity && previous.reduce((sum, slot) => sum + slot.cost, 0) === Number(entry.cost)
+        ? previous.map(slot => slot.cost)
+        : quote?.total === Number(entry.cost) ? quote.costs
+          : Array.from({ length: quantity }, (_, index) => Math.floor(Number(entry.cost) / quantity) + (index < Number(entry.cost) % quantity ? 1 : 0));
+      costs = costs.map(Math.round);
+      const storedHighestBid = Number(entry.highest_bid);
+      entry.highest_bid = Number.isFinite(storedHighestBid) && storedHighestBid > 0 ? storedHighestBid : Math.max(...costs);
+      const appliedPurchase = await applyConfirmedPurchase(connection, auction, entry);
+      if (!appliedPurchase) fail("La subasta ya no tiene capacidad para estas pujas.", 409);
+      await connection.query(
+        "INSERT INTO auction_bid_slots (auction_id, slot_index, reservation_id, unit_cost) VALUES ?",
+        [positions.map((position, index) => [auctionId, position, entry.id, costs[index]])]
+      );
+      const payment = match.payment;
+      await connection.execute(
+        "UPDATE auction_bid_reservations SET status = 'confirmed', payment_reference = ?, resolved_at = NOW(), highest_bid = ? WHERE id = ?",
+        [String(payment.paymentId).slice(0, 150), entry.highest_bid, entry.id]
+      );
+      const guestAccount = await ensureGuestAccount(connection, entry);
+      await connection.execute("INSERT INTO auction_bids (auction_id, amount) VALUES (?, ?)", [auctionId, auction.numericPrice]);
+      applied.push({ paymentId: payment.paymentId, reservationId: entry.id, recipientId: guestAccount?.userId || (entry.guest_details ? null : entry.user_id), guestAccount });
+      occupied.push(...positions);
+    }
+    await refreshAuctionWinner(connection, auction);
+    await connection.execute("UPDATE auctions SET payload = ?, numeric_price = ? WHERE id = ?",
+      [JSON.stringify(auction), auction.numericPrice, auction.id]);
+    return { payments: applied.map(item => ({ ...item, status: "confirmed", auction })), auction };
+  });
+  return result;
+}
 async function reviews() {
   const [rows] = await pool.query(
     "SELECT id, auction_id AS auctionId, user_id AS userId, cost, quantity, guest_details AS guestDetails, payment_reference AS paymentReference FROM auction_bid_reservations WHERE status = 'review' AND expires_at > NOW() ORDER BY created_at"
@@ -555,4 +660,4 @@ async function adminOverview() {
       sold: a.soldBids || 0, total: a.plan.totalBids, status: a.status }))
   };
 }
-module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, reservationStatus, changeReservation, resolveBoldWebhook, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };
+module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, reservationStatus, changeReservation, resolveBoldWebhook, reconcileBoldPayments, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };

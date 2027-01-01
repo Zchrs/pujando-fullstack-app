@@ -19,6 +19,9 @@ export function AdminBidPayments({ status }) {
   const [busy, setBusy] = useState(null);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [boldPaymentIds, setBoldPaymentIds] = useState("");
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileMessage, setReconcileMessage] = useState("");
   useEffect(() => {
     let active = true;
     setRows(null); setError("");
@@ -41,11 +44,35 @@ export function AdminBidPayments({ status }) {
     } catch (err) { setError(err.response?.data?.message || "No se pudo actualizar el pago."); }
     finally { setBusy(null); }
   }
+  async function reconcileBold() {
+    const paymentIds = [...new Set(boldPaymentIds.split(/[\s,;]+/).map(id => id.trim()).filter(Boolean))];
+    if (!paymentIds.length) return;
+    setReconciling(true); setReconcileMessage(""); setError("");
+    try {
+      const { data } = await axios.post(API + "/auctions/admin/payments/bold/reconcile", { paymentIds }, { headers: headers() });
+      const approved = (data.payments || []).filter(payment => !payment.alreadyApproved).length;
+      setReconcileMessage(approved ? `${approved} pago${approved === 1 ? "" : "s"} de Bold conciliado${approved === 1 ? "" : "s"} y aprobado${approved === 1 ? "" : "s"}.` : "Estos pagos ya estaban aprobados.");
+      setBoldPaymentIds("");
+      setAttempt(n => n + 1);
+    } catch (err) {
+      setError(err.response?.data?.message || "No se pudieron conciliar los pagos de Bold.");
+    } finally { setReconciling(false); }
+  }
   return <section className="ap-payment-reviews">
     <div className="ap-card-head">
       <div><h2>{status === "all" ? "Pagos de pujas" : "Pujas · " + labels[status]}</h2><p>{status === "all" ? "Todos los registros de compras y reservas de pujas." : status === "pending" ? "Verifica la referencia antes de resolver cada pago." : "Historial de pujas " + labels[status].toLowerCase() + "."}</p></div>
       <button className="ap-action secondary" disabled={!!busy} onClick={() => setAttempt(n => n + 1)}>Actualizar</button>
     </div>
+    {status === "all" && <div className="ap-bold-reconcile">
+      <div><strong>Recuperar pagos históricos de Bold</strong><p>Verifica el ID, estado, monto y correo del comprador en Bold antes de aprobar la reserva coincidente.</p></div>
+      <label htmlFor="bold-payment-ids">IDs de transacción (uno por línea)</label>
+      <textarea id="bold-payment-ids" rows={2} maxLength={1000} value={boldPaymentIds}
+        onChange={event => setBoldPaymentIds(event.target.value)} placeholder="Ej.: T51ELBGSB1M" />
+      <button className="ap-action" disabled={reconciling || !boldPaymentIds.trim()} onClick={reconcileBold}>
+        {reconciling ? "Verificando en Bold…" : "Verificar y aprobar pagos"}
+      </button>
+      {reconcileMessage && <p className="ap-success" role="status">{reconcileMessage}</p>}
+    </div>}
     {error && <p role="alert" className="ap-error">{error}</p>}
     {!rows && !error && <p>Cargando pagos…</p>}
     {rows?.length === 0 && <div className="ap-section-empty"><ClientPanelIcon name="wallet" />No hay pagos en este estado.</div>}

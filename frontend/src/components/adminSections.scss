@@ -129,6 +129,54 @@
     font-size: 13px;
   }
 
+  &-bold-reconcile {
+    display: grid;
+    gap: 9px;
+    padding: 15px;
+    border: 1px solid rgba(255, 193, 7, 0.28);
+    border-radius: 12px;
+    background: rgba(255, 193, 7, 0.055);
+
+    strong {
+      color: #F5B800;
+      font-size: 14px;
+    }
+
+    p {
+      margin: 4px 0 0;
+      color: #9CA3AF;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    label {
+      color: #C7C7CF;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    textarea {
+      width: 100%;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid #353A44;
+      border-radius: 8px;
+      background: #111317;
+      color: #EDEDEF;
+      font: inherit;
+      font-size: 13px;
+      resize: vertical;
+    }
+
+    .ap-action {
+      justify-self: start;
+    }
+  }
+
+  &-success {
+    color: #7FE1AF !important;
+  }
+
   &-payment-row {
     display: flex;
     align-items: center;

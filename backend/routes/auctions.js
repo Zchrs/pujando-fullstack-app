@@ -1,7 +1,7 @@
 const { Router } = require("express");
 const { validateJwt, validateJwtAdmin } = require("../middlewares/validate-jwt");
 const { publish } = require("../services/workspaceEvents");
-const { boldEnabled, createPaymentLink } = require("../services/boldPayments");
+const { boldEnabled, createPaymentLink, getPaymentNotifications } = require("../services/boldPayments");
 const repository = process.env.PROJECT_DATABASE === "1" ? require("../data/auctionRepository") : null;
 const router = Router();
 router.get("/payment-provider", (req, res) => res.json({ bold: boldEnabled() }));
@@ -39,6 +39,62 @@ router.get("/admin/payments", validateJwtAdmin, databaseRequired, route(async (r
   const page = Number(req.query.page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1) return res.status(400).json({ ok: false, message: "Página inválida." });
   res.json({ ok: true, ...await repository.allPayments(page) });
+}));
+router.post("/admin/payments/bold/reconcile", validateJwtAdmin, databaseRequired, route(async (req, res) => {
+  const paymentIds = Array.isArray(req.body.paymentIds) ? req.body.paymentIds.map(value => String(value || "").trim()) : [];
+  if (paymentIds.length < 1 || paymentIds.length > 10 || paymentIds.some(id => !/^[A-Za-z0-9_-]{5,100}$/.test(id))) {
+    return res.status(400).json({ ok: false, message: "Ingresa de 1 a 10 IDs de transacción Bold válidos." });
+  }
+  const verifiedPayments = [];
+  for (const paymentId of paymentIds) {
+    let notifications;
+    try {
+      notifications = await getPaymentNotifications(paymentId);
+    } catch (error) {
+      const status = error.status || (error.response?.status === 403 ? 503 : 502);
+      const message = error.response?.status === 403
+        ? "Bold rechazó la consulta. Configura BOLD_DATAPHONE_IDENTITY_KEY con la llave de identidad API Datáfono habilitada."
+        : error.message || "No se pudo consultar esta transacción en Bold.";
+      return res.status(status).json({ ok: false, message });
+    }
+    const matching = notifications
+      .filter(event => String(event?.data?.payment_id || event?.subject || "") === paymentId)
+      .sort((a, b) => Number(b.time || 0) - Number(a.time || 0));
+    const event = matching[0];
+    if (!event || event.type !== "SALE_APPROVED") {
+      return res.status(409).json({ ok: false, message: `Bold no reporta aprobada la transacción ${paymentId}.` });
+    }
+    const amount = Number(event.data?.amount?.total);
+    const currency = String(event.data?.amount?.currency || "").toUpperCase();
+    const payerEmail = String(event.data?.payer_email || "").trim().toLowerCase();
+    if (!Number.isSafeInteger(Math.round(amount)) || amount < 1 || currency !== "COP" || !payerEmail) {
+      return res.status(409).json({ ok: false, message: `Bold no devolvió monto, moneda o correo verificables para ${paymentId}.` });
+    }
+    verifiedPayments.push({
+      paymentId,
+      amount: Math.round(amount),
+      currency,
+      payerEmail,
+      createdAt: event.data?.created_at || null,
+    });
+  }
+
+  const result = await repository.reconcileBoldPayments(verifiedPayments);
+  const io = req.app.get("io");
+  if (result.auction) io?.emit("bid:placed", { auction: result.auction });
+  const notices = [];
+  for (const payment of result.payments || []) {
+    if (payment.guestAccount?.created) {
+      await repository.notifyGuestCredentials(payment.guestAccount, payment.auction?.title);
+    }
+    if (!payment.alreadyApproved) {
+      notices.push({ audience: "admin", kind: "payment", title: "Pago aprobado por Bold", message: payment.auction?.title || "Subasta" });
+      if (payment.recipientId) notices.push({ audience: "user", recipientId: payment.recipientId, kind: "payment", title: "Pago aprobado", message: payment.auction?.title || "Subasta" });
+    }
+  }
+  if (result.auction?.status === "closed") notices.push({ audience: "admin", kind: "auction", title: "Subasta finalizada", message: result.auction.title });
+  await publish(req, notices);
+  res.json({ ok: true, auction: result.auction, payments: (result.payments || []).map(({ paymentId, reservationId, status, alreadyApproved }) => ({ paymentId, reservationId, status, alreadyApproved })) });
 }));
 router.get("/admin/payments/:status", validateJwtAdmin, databaseRequired, route(async (req, res) => {
   const statuses = { pending: "review", approved: "confirmed", rejected: ["rejected", "cancelled"], cancelled: ["rejected", "cancelled"], expired: "expired" };

@@ -80,6 +80,23 @@ async function getPaymentLink(paymentLink) {
   return data?.payload || data || null;
 }
 
+async function getPaymentNotifications(paymentId) {
+  const identityKey = process.env.BOLD_DATAPHONE_IDENTITY_KEY || process.env.BOLD_NOTIFICATION_IDENTITY_KEY;
+  if (!identityKey) {
+    const error = new Error("Falta BOLD_DATAPHONE_IDENTITY_KEY para consultar transacciones Bold.");
+    error.status = 503;
+    throw error;
+  }
+  const { data } = await axios.get(
+    `${BOLD_API_URL}/payments/webhook/notifications/${encodeURIComponent(paymentId)}`,
+    {
+      headers: { Authorization: `x-api-key ${identityKey}` },
+      timeout: 12000,
+    }
+  );
+  return Array.isArray(data?.notifications) ? data.notifications : [];
+}
+
 function verifyWebhookSignature(rawBody, receivedSignature, secretKey = process.env.BOLD_WEBHOOK_SECRET || process.env.BOLD_SECRET_KEY) {
   if (!rawBody || !receivedSignature || !secretKey) return false;
   const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), "utf8");
@@ -114,6 +131,7 @@ module.exports = {
   checkoutData,
   createPaymentLink,
   getPaymentLink,
+  getPaymentNotifications,
   verifyWebhookSignature,
   parseBoldEvent,
 };
