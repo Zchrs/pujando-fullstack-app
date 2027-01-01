@@ -62,7 +62,7 @@ export function DeployUpdateBanner() {
     <BannerWrapper role="status" aria-live="polite">
       <div className="deploy-banner__inner">
         <span className="deploy-banner__text">
-          Hay una nueva actualización disponible de Pujando.co.
+          Hay una nueva actualización disponible
         </span>
         <div className="deploy-banner__actions">
           <button
