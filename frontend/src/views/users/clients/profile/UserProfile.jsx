@@ -18,6 +18,7 @@ export const UserProfile = () => {
     phone: "",
     city: "",
     address: "",
+    currentPassword: "",
     password: "",
     confirmPassword: "",
   });
@@ -66,6 +67,7 @@ export const UserProfile = () => {
         phone: form.phone,
         city: form.city,
         address: form.address,
+        currentPassword: form.currentPassword,
         ...(form.password ? { password: form.password } : {}),
       };
       const { data } = await axios.put(`${API}/users/auth/profile`, payload, {
@@ -88,7 +90,7 @@ export const UserProfile = () => {
           role: data.role,
         })
       );
-      setForm((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+      setForm((prev) => ({ ...prev, currentPassword: "", password: "", confirmPassword: "" }));
       setStatus({ type: "success", text: data.msg || "Tus datos se actualizaron correctamente." });
     } catch (err) {
       setStatus({
@@ -141,6 +143,15 @@ export const UserProfile = () => {
             </label>
           </div>
 
+          <div className="profile-divider" />
+          <h2>Confirma tu identidad</h2>
+          <div className="profile-grid">
+            <label>
+              <span>Contraseña actual *</span>
+              <input name="currentPassword" type="password" required autoComplete="current-password"
+                value={form.currentPassword} onChange={handleChange} />
+            </label>
+          </div>
           <div className="profile-divider" />
           <h2>Cambiar contraseña (opcional)</h2>
           <div className="profile-grid">

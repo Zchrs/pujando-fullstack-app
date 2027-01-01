@@ -447,6 +447,7 @@ const updateProfile = async (req, res) => {
   const city = String(req.body.city || "").trim();
   const address = String(req.body.address || "").trim();
   const newPassword = String(req.body.password || "");
+  const currentPassword = String(req.body.currentPassword || "");
 
   if (!name || !lastname || !email || !phone) {
     return res.status(400).json({ ok: false, msg: "Nombre, apellido, correo y teléfono son obligatorios." });
@@ -456,6 +457,9 @@ const updateProfile = async (req, res) => {
   }
   if (newPassword && newPassword.length < 7) {
     return res.status(400).json({ ok: false, msg: "La nueva contraseña debe tener al menos 7 caracteres." });
+  }
+  if (!currentPassword) {
+    return res.status(400).json({ ok: false, msg: "Ingresa tu contraseña actual para guardar los cambios." });
   }
 
   let connection;
@@ -468,9 +472,13 @@ const updateProfile = async (req, res) => {
       database: process.env.DB_NAME,
     });
 
-    const [existing] = await connection.execute("SELECT id FROM users WHERE id = ?", [id]);
+    const [existing] = await connection.execute("SELECT id, password FROM users WHERE id = ?", [id]);
     if (!existing.length) {
       return res.status(404).json({ ok: false, msg: "Usuario no encontrado." });
+    }
+    const passwordMatches = await bcrypt.compare(currentPassword, existing[0].password || "");
+    if (!passwordMatches) {
+      return res.status(401).json({ ok: false, msg: "La contraseña actual es incorrecta." });
     }
 
     const [emailClash] = await connection.execute("SELECT id FROM users WHERE email = ? AND id <> ?", [email, id]);
