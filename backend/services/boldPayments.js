@@ -68,6 +68,18 @@ async function createPaymentLink(reservation) {
   };
 }
 
+async function getPaymentLink(paymentLink) {
+  if (!paymentLink) return null;
+  const { data } = await axios.get(
+    `${BOLD_API_URL}/online/link/v1/${encodeURIComponent(paymentLink)}`,
+    {
+      headers: { Authorization: `x-api-key ${process.env.BOLD_IDENTITY_KEY}` },
+      timeout: 10000,
+    }
+  );
+  return data?.payload || data || null;
+}
+
 function verifyWebhookSignature(rawBody, receivedSignature, secretKey = process.env.BOLD_WEBHOOK_SECRET || process.env.BOLD_SECRET_KEY) {
   if (!rawBody || !receivedSignature || !secretKey) return false;
   const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), "utf8");
@@ -101,6 +113,7 @@ module.exports = {
   boldEnabled,
   checkoutData,
   createPaymentLink,
+  getPaymentLink,
   verifyWebhookSignature,
   parseBoldEvent,
 };

@@ -72,7 +72,24 @@ async function boldSession(req, res, userId) {
   const reservation = await repository.boldCheckout(req.params.reservationId, userId);
   if (Number(reservation.cost) < 1000) return res.status(400).json({ message: "El monto mínimo de Bold es COP 1.000." });
   try {
-    const checkout = await createPaymentLink(reservation);
+    let checkout;
+    if (String(reservation.payment_reference || "").startsWith("LNK_")) {
+      const paymentLink = reservation.payment_reference;
+      checkout = {
+        orderId: reservation.id,
+        paymentLink,
+        amount: Number(reservation.cost),
+        currency: "COP",
+        url: `https://checkout.bold.co/${encodeURIComponent(paymentLink)}`,
+      };
+    } else {
+      checkout = await createPaymentLink(reservation);
+      const paymentLink = checkout.paymentLink || checkout.url.split("/").pop();
+      if (paymentLink) {
+        await repository.saveBoldPaymentLink(reservation.id, paymentLink);
+        checkout.paymentLink = paymentLink;
+      }
+    }
     res.json({ checkout });
   } catch (error) {
     const msg = error.response?.data?.errors?.[0]?.message || error.message || "No se pudo crear el link de pago en Bold.";

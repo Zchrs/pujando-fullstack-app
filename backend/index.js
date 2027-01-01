@@ -77,7 +77,10 @@ const io = socketIo(server, {
 });
 
 app.set('io', io);
-if (process.env.PROJECT_DATABASE === "1") require("./services/workspaceEvents").startExpiryUpdates(io);
+if (process.env.PROJECT_DATABASE === "1") {
+  require("./services/workspaceEvents").startExpiryUpdates(io);
+  require("./services/boldPaymentSync").startBoldPaymentSync(io);
+}
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, service: 'pujando-api' });

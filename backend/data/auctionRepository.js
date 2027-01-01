@@ -272,10 +272,22 @@ async function notifyGuestCredentials(guestAccount, auctionTitle) {
 
 async function boldCheckout(id, userId) {
   const [rows] = await pool.execute(
-    "SELECT id, cost, user_id, guest_details FROM auction_bid_reservations WHERE id = ? AND status = 'pending' AND expires_at > NOW()", [id]);
+    "SELECT id, cost, user_id, guest_details, payment_reference FROM auction_bid_reservations WHERE id = ? AND status = 'pending' AND expires_at > NOW()", [id]);
   const row = rows[0];
   if (!row || (userId === null ? !row.guest_details : String(row.user_id) !== String(userId))) fail("Reserva no disponible.", 404);
   return row;
+}
+async function saveBoldPaymentLink(id, paymentLink) {
+  await pool.execute(
+    "UPDATE auction_bid_reservations SET payment_reference = ? WHERE id = ? AND status = 'pending' AND expires_at > NOW()",
+    [String(paymentLink).slice(0, 150), id]
+  );
+}
+async function pendingBoldPayments() {
+  const [rows] = await pool.query(
+    "SELECT id, cost, payment_reference AS paymentLink FROM auction_bid_reservations WHERE status = 'pending' AND expires_at > NOW() AND LEFT(payment_reference, 4) = 'LNK_' ORDER BY created_at LIMIT 100"
+  );
+  return rows;
 }
 async function reservationStatus(id, userId) {
   const [rows] = await pool.execute(
@@ -324,10 +336,12 @@ async function changeReservation(reservationId, userId, action, reference) {
   });
 }
 async function resolveBoldWebhook(orderId, action, paymentReference) {
-  const [rows] = await pool.execute("SELECT auction_id FROM auction_bid_reservations WHERE id = ?", [orderId]);
+  const [rows] = await pool.execute(
+    "SELECT id, auction_id FROM auction_bid_reservations WHERE id = ? OR payment_reference = ? LIMIT 1", [orderId, orderId]);
   if (!rows.length) return { found: false };
+  const reservationId = rows[0].id;
   return transaction(rows[0].auction_id, async (connection, auction) => {
-    const [entries] = await connection.execute("SELECT * FROM auction_bid_reservations WHERE id = ? FOR UPDATE", [orderId]);
+    const [entries] = await connection.execute("SELECT * FROM auction_bid_reservations WHERE id = ? FOR UPDATE", [reservationId]);
     const entry = entries[0];
     if (!entry) return { found: false };
     const recipientId = entry.guest_details ? null : entry.user_id;
@@ -347,7 +361,7 @@ async function resolveBoldWebhook(orderId, action, paymentReference) {
     }
     await connection.execute(
       "UPDATE auction_bid_reservations SET status = ?, payment_reference = COALESCE(NULLIF(?, ''), payment_reference), resolved_at = NOW() WHERE id = ?",
-      [finalStatus, paymentReference ? String(paymentReference).slice(0, 150) : null, orderId]
+      [finalStatus, paymentReference ? String(paymentReference).slice(0, 150) : null, reservationId]
     );
     if (finalStatus === "confirmed") {
       await refreshAuctionWinner(connection, auction);
@@ -541,4 +555,4 @@ async function adminOverview() {
       sold: a.soldBids || 0, total: a.plan.totalBids, status: a.status }))
   };
 }
-module.exports = { list, get, quote, create, update, reserve, boldCheckout, reservationStatus, changeReservation, resolveBoldWebhook, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };
+module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, reservationStatus, changeReservation, resolveBoldWebhook, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };

@@ -3,6 +3,9 @@ const { pool } = require("../database/config");
 // Socket messages contain only an invalidation signal. Notification content is
 // retrieved through the corresponding account's existing API session.
 async function publish(req, notices = []) {
+  await publishToWorkspace(req.app.get("io"), notices);
+}
+async function publishToWorkspace(io, notices = []) {
   try {
     for (const notice of notices) {
       await pool.execute(
@@ -13,7 +16,7 @@ async function publish(req, notices = []) {
   } catch (error) {
     console.error("No se pudo guardar la notificación:", error.message);
   } finally {
-    req.app.get("io")?.emit("workspace:changed");
+    io?.emit("workspace:changed");
   }
 }
 function startExpiryUpdates(io) {
@@ -31,4 +34,4 @@ function startExpiryUpdates(io) {
   timer.unref();
   return timer;
 }
-module.exports = { publish, startExpiryUpdates };
+module.exports = { publish, publishToWorkspace, startExpiryUpdates };

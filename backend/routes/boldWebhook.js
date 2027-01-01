@@ -19,6 +19,7 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res, nex
 
     const signature = req.headers["x-bold-signature"];
     if (!verifyWebhookSignature(req.body, signature, secret)) {
+      console.warn("Bold webhook rejected: invalid signature. Verify the webhook signing key configured for this payment integration.");
       return res.status(401).json({ ok: false, message: "Firma de Bold inválida." });
     }
 
@@ -46,6 +47,11 @@ router.post("/", express.raw({ type: "application/json" }), async (req, res, nex
     const repository = require("../data/auctionRepository");
     const result = await repository.resolveBoldWebhook(parsed.orderId, action, parsed.paymentId);
     if (!result.found) {
+      console.warn("Bold webhook received without a matching reservation", {
+        eventType,
+        reference: parsed.orderId,
+        paymentId: parsed.paymentId,
+      });
       return res.status(200).json({ ok: true, ignored: true, reason: "reservation_not_found" });
     }
 
