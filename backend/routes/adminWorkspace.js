@@ -13,15 +13,26 @@ function imageMime(buffer) {
   if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
   return null;
 }
-const CRYPTO_COINS = new Set(["USDT", "USDC", "BTC", "LTC"]);
-const CRYPTO_NETWORKS = new Set(["TRX", "BSC", "Polygon", "Bitcoin", "Lightning", "Litecoin"]);
+const CRYPTO_COINS = new Set(["USDT", "USDC", "BTC", "LTC", "ETH", "BNB"]);
+const CRYPTO_NETWORKS = new Set([
+  "TRX", "SOL", "Sol", "BSC", "BEP20", "Polygon", "Optimism", "ERC20",
+  "Bitcoin", "SegWit", "Lightning", "Litecoin", "Ethereum", "OPBNB", "ETH",
+]);
 const NETWORK_CANONICAL = {
   TRX: "TRX",
+  SOL: "SOL",
   BSC: "BSC",
+  BEP20: "BEP20",
   POLYGON: "Polygon",
+  OPTIMISM: "Optimism",
+  ERC20: "ERC20",
   BITCOIN: "Bitcoin",
+  SEGWIT: "SegWit",
   LIGHTNING: "Lightning",
   LITECOIN: "Litecoin",
+  ETHEREUM: "Ethereum",
+  OPBNB: "OPBNB",
+  ETH: "ETH",
 };
 
 async function ensureCryptoWalletsTable() {

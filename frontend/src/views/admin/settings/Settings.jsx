@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { QRCodeSVG } from "qrcode.react";
+import { confirmAdminAction } from "../../../utils/confirmAdminAction";
 
 const API = (import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const headers = () => ({ "x-token": localStorage.getItem("tokenAdmin") || sessionStorage.getItem("tokenAdmin") });
 
-const CRYPTO_COINS = ["USDT", "USDC", "BTC", "LTC"];
+const CRYPTO_COINS = ["USDT", "USDC", "BTC", "LTC", "ETH", "BNB"];
 const COIN_NETWORKS = {
-  USDT: ["TRX", "BSC", "Polygon"],
-  USDC: ["TRX", "BSC", "Polygon"],
-  BTC: ["Bitcoin", "Lightning", "BSC"],
-  LTC: ["Litecoin", "BSC"],
+  USDT: ["TRX", "BEP20", "Polygon", "Optimism", "ERC20"],
+  USDC: ["SOL", "TRX", "BEP20", "Polygon", "Optimism", "ERC20"],
+  BTC: ["Bitcoin", "SegWit", "Lightning", "BEP20"],
+  LTC: ["Litecoin", "BEP20"],
+  ETH: ["Ethereum", "ERC20", "BEP20"],
+  BNB: ["BEP20", "OPBNB", "ETH"],
 };
 
 function CryptoWalletsSettings() {
@@ -37,6 +41,12 @@ function CryptoWalletsSettings() {
 
   async function saveWallets(e) {
     e.preventDefault();
+    const confirmed = await confirmAdminAction({
+      title: "¿Guardar las wallets cripto?",
+      text: "Las direcciones configuradas quedarán disponibles para los pagos de pujas en sus monedas y redes correspondientes.",
+      confirmText: "Guardar wallets",
+    });
+    if (!confirmed) return;
     setError("");
     setMessage("");
     setBusy(true);
@@ -67,7 +77,7 @@ function CryptoWalletsSettings() {
     <div className="ap-card-head">
       <div>
         <h2>Wallets de pago Cripto</h2>
-        <p>Configura las direcciones de destino para USDT, USDC, BTC y LTC según sus redes disponibles.</p>
+        <p>Configura las direcciones de destino para USDT, USDC, BTC, LTC, ETH y BNB según sus redes disponibles.</p>
       </div>
       <span className={"ap-status" + (configuredCount > 0 ? "" : " closed")}>
         {configuredCount > 0 ? `${configuredCount} activas` : "Sin configurar"}
@@ -86,6 +96,7 @@ function CryptoWalletsSettings() {
               </div>
               {nets.map(network => {
                 const k = `${coin}:${network}`;
+                const address = (wallets[k] || "").trim();
                 return (
                   <label key={k} className="ap-crypto-settings-field">
                     <span>Red {network}</span>
@@ -95,6 +106,10 @@ function CryptoWalletsSettings() {
                       onChange={e => setWallets(prev => ({ ...prev, [k]: e.target.value }))}
                       placeholder={`Wallet ${coin} (${network})`}
                     />
+                    {address && <span className="ap-crypto-wallet-qr" aria-label={`QR de wallet ${coin} en ${network}`}>
+                      <QRCodeSVG value={address} size={112} level="M" includeMargin />
+                      <small>QR de {coin} · {network}</small>
+                    </span>}
                   </label>
                 );
               })}
@@ -150,6 +165,12 @@ export function Settings() {
     if (!key.trim() || (!payment?.hasQr && !file)) {
       setError("Ingresa la llave y sube el QR de pago."); return;
     }
+    const confirmed = await confirmAdminAction({
+      title: "¿Guardar la configuración Bre-B?",
+      text: "La llave y el código QR actualizados se mostrarán a los clientes al pagar sus pujas.",
+      confirmText: "Guardar configuración",
+    });
+    if (!confirmed) return;
     const form = new FormData();
     form.append("key", key.trim());
     if (file) form.append("qr", file);

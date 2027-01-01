@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { ClientPanelIcon } from "./ClientPanelIcon";
 import { useRealtimeVersion } from "../hooks/useRealtimeVersion";
+import { confirmAdminAction } from "../utils/confirmAdminAction";
 
 const API = (import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const headers = () => ({ "x-token": localStorage.getItem("tokenAdmin") || sessionStorage.getItem("tokenAdmin") });
@@ -35,18 +36,32 @@ export function AdminBidPayments({ status }) {
     return () => { active = false; };
   }, [status, attempt, page, version]);
 
-  async function resolve(id, action) {
-    setBusy(id); setError("");
+  async function resolve(row, action) {
+    const isApproval = action === "confirm";
+    const approved = await confirmAdminAction({
+      title: isApproval ? "¿Aprobar este pago?" : "¿Rechazar este pago?",
+      text: `${row.title || `Subasta #${row.auctionId}`} · ${row.quantity || 1} pujas · ${money(row.cost)}.`,
+      confirmText: isApproval ? "Sí, aprobar pago" : "Sí, rechazar pago",
+      danger: !isApproval,
+    });
+    if (!approved) return;
+    setBusy(row.id); setError("");
     try {
-      await axios.post(API + "/auctions/reservations/" + id + "/admin/" + action, {}, { headers: headers() });
+      await axios.post(API + "/auctions/reservations/" + row.id + "/admin/" + action, {}, { headers: headers() });
       if (status === "all") setAttempt(n => n + 1);
-      else setRows(previous => previous?.filter(row => row.id !== id));
+      else setRows(previous => previous?.filter(item => item.id !== row.id));
     } catch (err) { setError(err.response?.data?.message || "No se pudo actualizar el pago."); }
     finally { setBusy(null); }
   }
   async function reconcileBold() {
     const paymentIds = [...new Set(boldPaymentIds.split(/[\s,;]+/).map(id => id.trim()).filter(Boolean))];
     if (!paymentIds.length) return;
+    const approved = await confirmAdminAction({
+      title: "¿Verificar y aprobar pagos de Bold?",
+      text: `Se consultarán ${paymentIds.length} ID${paymentIds.length === 1 ? "" : "s"} en Bold. Solo se aprobarán los pagos que coincidan con una reserva por monto y correo.`,
+      confirmText: "Verificar pagos",
+    });
+    if (!approved) return;
     setReconciling(true); setReconcileMessage(""); setError("");
     try {
       const { data } = await axios.post(API + "/auctions/admin/payments/bold/reconcile", { paymentIds }, { headers: headers() });
@@ -85,8 +100,8 @@ export function AdminBidPayments({ status }) {
         <small>Registro · {date(row.createdAt)}</small></div>
       <b>{money(row.cost)}</b>
       {(status === "pending" || (status === "all" && row.status === "review")) && <div className="ap-payment-actions">
-        <button className="ap-action" disabled={!!busy} onClick={() => resolve(row.id, "confirm")}>Aprobar pago</button>
-        <button className="ap-action secondary" disabled={!!busy} onClick={() => resolve(row.id, "reject")}>Rechazar</button>
+        <button className="ap-action" disabled={!!busy} onClick={() => resolve(row, "confirm")}>Aprobar pago</button>
+        <button className="ap-action secondary" disabled={!!busy} onClick={() => resolve(row, "reject")}>Rechazar</button>
       </div>}
     </article>)}
     {status === "all" && pagination && <nav className="ap-pagination" aria-label="Páginas de pagos">

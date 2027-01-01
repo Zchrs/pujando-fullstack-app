@@ -4,6 +4,7 @@ import { useRealtimeVersion } from "../../../hooks/useRealtimeVersion";
 import { MultiDropZone } from "../../../components/MultiDropZone";
 import { normalizeAuctionImageUrl } from "../../../components/AuctionCard";
 import { BaseInput } from "../../../components/BaseInput";
+import { confirmAdminAction } from "../../../utils/confirmAdminAction";
 // import { DummyImageSearch } from "./DummyImageSearch";
 import "../../../components/bidPurchase.scss";
 import "./auctionCreate.scss";
@@ -149,6 +150,12 @@ export function AuctionBidManager() {
   }
   async function create(e) {
     e.preventDefault();
+    const confirmed = await confirmAdminAction({
+      title: editing != null ? "¿Guardar cambios de la subasta?" : "¿Publicar esta subasta?",
+      text: `${form.title || "Subasta"} · ${form.category} · ${validPreview ? count.toLocaleString("es-CO") : "—"} pujas calculadas.`,
+      confirmText: editing != null ? "Guardar cambios" : "Publicar subasta",
+    });
+    if (!confirmed) return;
     setBusy(true);
     setMessage("");
     try {
@@ -173,12 +180,20 @@ export function AuctionBidManager() {
       setBusy(false);
     }
   }
-  async function review(id, action) {
+  async function review(row, action) {
+    const isApproval = action === "confirm";
+    const confirmed = await confirmAdminAction({
+      title: isApproval ? "¿Confirmar el pago?" : "¿Rechazar el pago?",
+      text: `Subasta #${row.auctionId} · ${row.quantity || 1} pujas · ${money(row.cost)}.`,
+      confirmText: isApproval ? "Confirmar pago" : "Rechazar pago",
+      danger: !isApproval,
+    });
+    if (!confirmed) return;
     setBusy(true);
     setMessage("");
     try {
       await axios.post(
-        API + "/auctions/reservations/" + id + "/admin/" + action,
+        API + "/auctions/reservations/" + row.id + "/admin/" + action,
         {},
         { headers },
       );
@@ -362,10 +377,10 @@ export function AuctionBidManager() {
             Usuario {r.userId}
           </p>
           <p>Referencia · {r.paymentReference}</p>
-          <button disabled={busy} onClick={() => review(r.id, "confirm")}>
+          <button disabled={busy} onClick={() => review(r, "confirm")}>
             Confirmar pago verificado
           </button>
-          <button disabled={busy} onClick={() => review(r.id, "reject")}>
+          <button disabled={busy} onClick={() => review(r, "reject")}>
             Rechazar
           </button>
         </article>

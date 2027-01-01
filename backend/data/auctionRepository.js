@@ -245,25 +245,70 @@ async function ensureGuestAccount(connection, entry) {
   return { userId, created: true, email, name: guest.name || "", lastname: guest.lastname || "", password: plainPassword };
 }
 
+function escapeEmailHtml(value) {
+  return String(value ?? "").replace(/[&<>\"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
 async function notifyGuestCredentials(guestAccount, auctionTitle) {
   if (!guestAccount?.created || !guestAccount.email || !guestAccount.password) return;
   const frontBase = (process.env.VITE_APP_FRONT_URL || "http://localhost:5173/").replace(/\/+$/, "");
   const loginUrl = `${frontBase}/#/auth/client/login`;
+  const name = escapeEmailHtml(guestAccount.name || "cliente");
+  const title = escapeEmailHtml(auctionTitle || "tu subasta");
+  const email = escapeEmailHtml(guestAccount.email);
+  const password = escapeEmailHtml(guestAccount.password);
+  const safeLoginUrl = escapeEmailHtml(loginUrl);
   try {
     await sendMail({
       to: guestAccount.email,
       subject: "Tu acceso al panel de cliente - Pujando",
+      text: `¡Bienvenido a Pujando, ${guestAccount.name || "cliente"}!\n\nTu compra de pujas para ${auctionTitle || "tu subasta"} fue confirmada. Creamos tu cuenta para que consultes tus pujas desde el panel de cliente.\n\nCorreo: ${guestAccount.email}\nContraseña temporal: ${guestAccount.password}\n\nInicia sesión: ${loginUrl}\n\nPor seguridad, cambia la contraseña desde Mi perfil al ingresar.`,
       html: `
-        <h2>¡Bienvenido a Pujando, ${guestAccount.name || "cliente"}!</h2>
-        <p>Tu compra de pujas para <strong>${auctionTitle || "tu subasta"}</strong> fue confirmada.</p>
-        <p>Hemos creado tu cuenta para que ingreses al panel de cliente, consultes tus pujas y publiques tu testimonio si resultas ganador:</p>
-        <ul>
-          <li><strong>Correo:</strong> ${guestAccount.email}</li>
-          <li><strong>Contraseña temporal:</strong> <code>${guestAccount.password}</code></li>
-        </ul>
-        <p><a href="${loginUrl}">Iniciar sesión en Pujando</a></p>
-        <p>Te recomendamos cambiar esta contraseña desde <strong>Mi perfil</strong> una vez ingreses.</p>
-      `,
+<!doctype html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#0D0F12;font-family:Arial,Helvetica,sans-serif;color:#EDEDEF;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#0D0F12;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#181B20;border:1px solid #2A2E37;border-top:4px solid #FFC107;border-radius:16px;overflow:hidden;">
+        <tr><td align="center" style="padding:30px 28px 18px;">
+          <div style="font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-1px;color:#FFFFFF;">Puja<span style="color:#FFC107;">ndo</span></div>
+          <div style="margin-top:7px;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#9CA3AF;">Cuenta de cliente</div>
+        </td></tr>
+        <tr><td align="center" style="padding:12px 28px 8px;">
+          <div style="width:48px;height:48px;line-height:48px;border-radius:50%;background-color:#FFC107;color:#111317;font-size:25px;font-weight:800;text-align:center;">✓</div>
+          <h1 style="margin:18px 0 10px;font-size:25px;line-height:1.25;color:#FFFFFF;">¡Bienvenido, ${name}!</h1>
+          <p style="margin:0;font-size:15px;line-height:1.65;color:#C7C7CF;">Tu compra de pujas para <strong style="color:#FFFFFF;">${title}</strong> fue confirmada.</p>
+        </td></tr>
+        <tr><td style="padding:22px 28px 4px;">
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#C7C7CF;">Creamos tu cuenta para que puedas ingresar al panel, consultar tus pujas y compartir tu testimonio si resultas ganador.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#121418;border:1px solid #2E333D;border-radius:12px;">
+            <tr><td style="padding:16px 18px 8px;font-size:12px;line-height:1.4;font-weight:700;color:#9CA3AF;">CORREO</td></tr>
+            <tr><td style="padding:0 18px 14px;font-size:14px;line-height:1.5;color:#FFFFFF;word-break:break-word;">${email}</td></tr>
+            <tr><td style="padding:12px 18px 8px;border-top:1px solid #2A2E37;font-size:12px;line-height:1.4;font-weight:700;color:#9CA3AF;">CONTRASEÑA TEMPORAL</td></tr>
+            <tr><td style="padding:0 18px 17px;font-size:16px;line-height:1.5;font-weight:700;letter-spacing:0.4px;color:#FFC107;word-break:break-all;">${password}</td></tr>
+          </table>
+        </td></tr>
+        <tr><td align="center" style="padding:22px 28px 10px;">
+          <a href="${safeLoginUrl}" style="display:inline-block;padding:14px 28px;border-radius:10px;background-color:#FFC107;color:#111317;font-size:15px;line-height:1.2;font-weight:800;text-decoration:none;">Ingresar a mi cuenta</a>
+        </td></tr>
+        <tr><td style="padding:12px 28px 24px;text-align:center;">
+          <p style="margin:0;font-size:13px;line-height:1.65;color:#9CA3AF;">Por seguridad, cambia tu contraseña desde <strong style="color:#EDEDEF;">Mi perfil</strong> cuando ingreses.</p>
+        </td></tr>
+        <tr><td style="padding:18px 28px;border-top:1px solid #2A2E37;text-align:center;">
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#71717A;">Pujando.co · Subastas en vivo</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`,
     });
   } catch (error) {
     console.error("No se pudo enviar el correo con la contraseña al invitado:", error.message);
@@ -570,7 +615,7 @@ async function userActivity(userId) {
       ? (isLeading ? `Ganaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}` : `Participaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}`)
       : (isLeading
         ? `Vas ganando la subasta con tus ${userBids} ${userBids === 1 ? "puja" : "pujas"}`
-        : "Alguien te va ganando la subasta. Puja ahora y recupera el primer lugar.");
+        : "Alguien te va ganando la subasta. ¡PUJA AHORA! y recupera el primer lugar para ganar el artículo.");
     return {
       id: aId,
       auctionId: aId,
@@ -616,7 +661,7 @@ async function userActivity(userId) {
       const userBids = userBidsMap.get(aId) || Number(row.quantity || 0);
       const standingText = isLeading
         ? `Vas ganando la subasta con tus ${userBids} ${userBids === 1 ? "puja" : "pujas"}`
-        : "Alguien te va ganando la subasta. Puja ahora y recupera tu artículo.";
+        : "Alguien te va ganando la subasta. ¡PUJA AHORA! y recupera el primer lugar para ganar el artículo!";
       return { id: row.id, auctionId: row.auctionId, cost: Number(row.cost), quantity: row.quantity, createdAt: row.createdAt,
         title: a.title, category: a.category, image: a.image, img: a.img,
         userBids, isLeading, standingText,

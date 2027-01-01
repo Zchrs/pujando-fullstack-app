@@ -19,13 +19,15 @@ async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
 async function loadLiveCryptoRates() {
   try {
     const cg = await fetchJsonWithTimeout(
-      "https://api.coingecko.com/api/v3/simple/price?ids=tether,usd-coin,bitcoin,litecoin&vs_currencies=cop,usd"
+      "https://api.coingecko.com/api/v3/simple/price?ids=tether,usd-coin,bitcoin,litecoin,ethereum,binancecoin&vs_currencies=cop,usd"
     );
     const map = {
       USDT: cg?.tether,
       USDC: cg?.["usd-coin"],
       BTC: cg?.bitcoin,
       LTC: cg?.litecoin,
+      ETH: cg?.ethereum,
+      BNB: cg?.binancecoin,
     };
     if (Object.values(map).every(item => Number(item?.cop) > 0 && Number(item?.usd) > 0)) {
       return {
@@ -35,6 +37,8 @@ async function loadLiveCryptoRates() {
           USDC: { cop: Number(map.USDC.cop), usd: Number(map.USDC.usd) },
           BTC: { cop: Number(map.BTC.cop), usd: Number(map.BTC.usd) },
           LTC: { cop: Number(map.LTC.cop), usd: Number(map.LTC.usd) },
+          ETH: { cop: Number(map.ETH.cop), usd: Number(map.ETH.usd) },
+          BNB: { cop: Number(map.BNB.cop), usd: Number(map.BNB.usd) },
         },
       };
     }
@@ -43,7 +47,7 @@ async function loadLiveCryptoRates() {
   const cb = await fetchJsonWithTimeout("https://api.coinbase.com/v2/exchange-rates?currency=USD");
   const r = cb?.data?.rates || {};
   const copPerUsd = Number(r.COP);
-  if (!copPerUsd || !Number(r.BTC) || !Number(r.LTC)) {
+  if (!copPerUsd || !Number(r.BTC) || !Number(r.LTC) || !Number(r.ETH)) {
     throw new Error("No se pudieron obtener las tasas cripto en tiempo real.");
   }
   const toRate = (symbol, fallbackPerUsd) => {
@@ -51,6 +55,13 @@ async function loadLiveCryptoRates() {
     const usd = 1 / perUsd;
     return { cop: copPerUsd * usd, usd };
   };
+  let bnb = Number(r.BNB) ? toRate("BNB") : null;
+  if (!bnb) {
+    const ticker = await fetchJsonWithTimeout("https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT");
+    const bnbUsd = Number(ticker?.price);
+    if (bnbUsd > 0) bnb = { cop: copPerUsd * bnbUsd, usd: bnbUsd };
+  }
+  if (!bnb) throw new Error("No se pudo obtener la tasa BNB en tiempo real.");
   return {
     source: "coinbase",
     rates: {
@@ -58,6 +69,8 @@ async function loadLiveCryptoRates() {
       USDC: toRate("USDC", 1),
       BTC: toRate("BTC"),
       LTC: toRate("LTC"),
+      ETH: toRate("ETH"),
+      BNB: bnb,
     },
   };
 }

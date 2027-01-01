@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { ClientPanelIcon } from "./ClientPanelIcon";
+import { confirmAdminAction } from "../utils/confirmAdminAction";
 
 const API = (import.meta.env.VITE_APP_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const headers = () => ({ "x-token": localStorage.getItem("tokenAdmin") || sessionStorage.getItem("tokenAdmin") });
@@ -16,11 +17,19 @@ export function AdminPaymentReviews() {
       .catch(() => { if (live) setError("No se pudieron cargar los pagos."); });
     return () => { live = false; };
   }, [attempt]);
-  async function resolve(id, action) {
-    setBusy(id); setError("");
+  async function resolve(row, action) {
+    const isApproval = action === "confirm";
+    const approved = await confirmAdminAction({
+      title: isApproval ? "¿Confirmar este pago?" : "¿Rechazar este pago?",
+      text: `Subasta #${row.auctionId} · ${row.quantity || 1} pujas · COP ${Number(row.cost).toLocaleString("es-CO")}.`,
+      confirmText: isApproval ? "Confirmar pago" : "Rechazar pago",
+      danger: !isApproval,
+    });
+    if (!approved) return;
+    setBusy(row.id); setError("");
     try {
-      await axios.post(API + "/auctions/reservations/" + id + "/admin/" + action, {}, { headers: headers() });
-      setRows(prev => prev.filter(r => r.id !== id));
+      await axios.post(API + "/auctions/reservations/" + row.id + "/admin/" + action, {}, { headers: headers() });
+      setRows(prev => prev.filter(r => r.id !== row.id));
     } catch { setError("No se pudo actualizar el pago."); }
     finally { setBusy(null); }
   }
@@ -33,8 +42,8 @@ export function AdminPaymentReviews() {
     {rows?.map(r => <article className="ap-payment-row" key={r.id}>
       <div><strong>Subasta #{r.auctionId}</strong><small>{r.quantity || 1} pujas · Referencia · {r.paymentReference}</small></div>
       <b>COP {Number(r.cost).toLocaleString("es-CO")}</b>
-      <div className="ap-payment-actions"><button className="ap-action" disabled={!!busy} onClick={() => resolve(r.id, "confirm")}>Confirmar pago</button>
-        <button className="ap-action secondary" disabled={!!busy} onClick={() => resolve(r.id, "reject")}>Rechazar</button></div>
+      <div className="ap-payment-actions"><button className="ap-action" disabled={!!busy} onClick={() => resolve(r, "confirm")}>Confirmar pago</button>
+        <button className="ap-action secondary" disabled={!!busy} onClick={() => resolve(r, "reject")}>Rechazar</button></div>
     </article>)}
   </section>;
 }

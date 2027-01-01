@@ -295,6 +295,31 @@
         color: #9CA3AF;
         font-size: 12px;
       }
+
+      &-qr {
+        display: grid;
+        justify-items: center;
+        gap: 6px;
+        width: fit-content;
+        margin: 4px auto 6px;
+        padding: 9px;
+        border: 1px solid #2E333D;
+        border-radius: 12px;
+        background: #FFFFFF;
+
+        svg {
+          display: block;
+          width: min(144px, 40vw);
+          height: auto;
+        }
+
+        small {
+          color: #4B5563;
+          font-size: 11px;
+          font-weight: 700;
+          text-align: center;
+        }
+      }
     }
 
     &-rates {
@@ -318,6 +343,46 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
+      }
+    }
+
+    &-selection {
+      display: grid;
+      grid-template-columns: minmax(90px, 0.65fr) minmax(0, 1.35fr);
+      align-items: end;
+      gap: 8px;
+
+      > label {
+        color: #9CA3AF;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      select {
+        width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        padding: 9px 12px;
+        border: 1px solid #2E333D;
+        border-radius: 10px;
+        background: #181B20;
+        color: #FFFFFF;
+        font: inherit;
+
+        &:focus {
+          outline: none;
+          border-color: #FFC107;
+          box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.18);
+        }
+      }
+
+      .bp-crypto-rate-card {
+        min-width: 0;
+        grid-column: 1 / -1;
+      }
+
+      @media (max-width: 390px) {
+        grid-template-columns: 1fr;
       }
     }
 
@@ -384,6 +449,12 @@
           color: #F5B800;
         }
       }
+    }
+
+    &-cop-value {
+      color: #C7C7CF !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
     }
   }
 

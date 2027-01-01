@@ -474,6 +474,11 @@
     display: grid;
     gap: 18px;
     margin-top: 20px;
+    max-height: 600px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 8px;
+    scrollbar-gutter: stable;
 
     form {
       display: grid;
@@ -551,6 +556,32 @@
           border-color: #FFC107;
           box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.22);
         }
+      }
+    }
+
+    &-wallet-qr {
+      display: grid;
+      justify-items: start;
+      gap: 6px;
+      width: fit-content;
+      padding: 8px;
+      border: 1px solid #2E333D;
+      border-radius: 10px;
+      background: #121418;
+
+      svg {
+        display: block;
+        width: min(112px, 100%);
+        height: auto;
+        padding: 6px;
+        border-radius: 7px;
+        background: #FFFFFF;
+      }
+
+      small {
+        color: #9CA3AF;
+        font-size: 11px;
+        font-weight: 600;
       }
     }
 
