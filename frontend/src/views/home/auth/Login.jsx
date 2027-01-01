@@ -94,12 +94,16 @@ export const Login = ({ initialTab = "login" }) => {
     if (regLoading) return;
     setRegLoading(true);
     try {
-      await axios.post(import.meta.env.VITE_APP_API_REGISTER_CLIENTS_URL, regForm);
+      const { data } = await axios.post(import.meta.env.VITE_APP_API_REGISTER_CLIENTS_URL, regForm);
       setRegForm(emptyRegister);
       await Swal.fire({
         title: "Registro completado",
-        text: "Revisa tu correo para verificar la cuenta.",
-        icon: "success",
+        text: data?.emailSent === false
+          ? (data?.emailError
+              ? `No se pudo enviar el correo de verificación: ${data.emailError}`
+              : "Tu cuenta fue creada, pero hubo un problema enviando el correo de verificación.")
+          : "Revisa tu correo para verificar la cuenta antes de iniciar sesión.",
+        icon: data?.emailSent === false ? "warning" : "success",
       });
       setActiveTab("login");
     } catch (error) {

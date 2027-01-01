@@ -40,6 +40,7 @@ export const startLogin = (email, password) => {
           phone: body.user.phone,
           email: body.user.email,
           address: body.user.address,
+          isVerified: Boolean(body.user.isVerified),
         })
       );
 
@@ -78,8 +79,8 @@ export const startLogin = (email, password) => {
 
     } else {
       Swal.fire({
-        title: "¡Error!",
-        text: "Email y/o contraseña incorrecta",
+        title: body.unverified ? "Correo sin verificar" : "¡Error!",
+        text: body.error || body.msg || "Email y/o contraseña incorrecta",
         icon: "warning",
         showCancelButton: false,
         confirmButtonText: "Volver",
@@ -138,10 +139,16 @@ export const startChecking = () => {
           phone: body.phone,
           email: body.email,
           address: body.address,
+          isVerified: Boolean(body.isVerified),
           role: body.role,
         })
       );
     } else {
+      if (body.unverified) {
+        localStorage.removeItem("tokenUser");
+        localStorage.removeItem("id");
+        localStorage.removeItem("role");
+      }
       console.log(body.msg);
       dispatch(checkingFinish());
     }
