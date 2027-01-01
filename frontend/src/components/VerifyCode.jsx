@@ -1,10 +1,15 @@
 /* eslint-disable no-debugger */
 import styled from "styled-components"
 import { getImg } from "../../globalActions"
-import { BaseButton } from "./BaseButton"
 import { Link, useParams } from "react-router-dom"
 import { useEffect, useState } from "react";
 import { NotFound } from "./NotFound";
+
+async function readJson(response) {
+  const text = await response.text();
+  try { return JSON.parse(text); }
+  catch { throw new Error(response.ok ? "La respuesta del servidor no es válida." : `El servidor respondió con error (${response.status}).`); }
+}
 
 
 // export const VerifyCode = () => {
@@ -97,8 +102,8 @@ export const VerifyCode = () => {
       try {
         let resolvedToken = urlToken || null;
         if (!resolvedToken && userId) {
-          const res = await fetch(`${getTokenUrlBase}/${userId}`);
-          const data = await res.json();
+          const res = await fetch(`${getTokenUrlBase}/${userId}`, { headers: { Accept: "application/json" } });
+          const data = await readJson(res);
           if (data.token) {
             resolvedToken = data.token;
           }
@@ -109,8 +114,8 @@ export const VerifyCode = () => {
         }
 
         if (userId) {
-          const verifyRes = await fetch(`${verifyStatusUrlBase}/${userId}`);
-          const verifyData = await verifyRes.json();
+          const verifyRes = await fetch(`${verifyStatusUrlBase}/${userId}`, { headers: { Accept: "application/json" } });
+          const verifyData = await readJson(verifyRes);
           if (verifyData.isVerified) {
             setVerificationStatus(true);
             setApiResponse({
@@ -135,9 +140,9 @@ export const VerifyCode = () => {
     setLoading(true);
     try {
       const response = await fetch(`${verifyUrlBase}/${token}`, {
-        method: 'POST'
+        method: 'POST', headers: { Accept: "application/json" }
       });
-      const data = await response.json();
+      const data = await readJson(response);
       
       setApiResponse(data); // Guardar la respuesta del servidor
       setVerificationStatus(data.success);
@@ -147,10 +152,9 @@ export const VerifyCode = () => {
       }
     } catch (error) {
       console.error("Error al verificar:", error);
-      setApiResponse({
-        success: false,
-        message: error.message
-      });
+      setApiResponse({ success: false, message: error.message.includes("JSON")
+        ? "El servidor no pudo completar la verificación. Recarga e inténtalo de nuevo."
+        : error.message });
     } finally {
       setLoading(false);
     }
@@ -159,51 +163,18 @@ export const VerifyCode = () => {
   return (
     <CodeVerify>
       <div className="verify">
-        {loading && !token ? (
           <div className="container">
             <img className="container-logo" src={getImg("svg", "logo", "svg")} alt="logo" />
-            <h2>Cargando verificación...</h2>
+            <div className="verify-mark" aria-hidden="true">{loading ? "…" : apiResponse?.success ? "✓" : "✉"}</div>
+            <span className="verify-eyebrow">PUJANDO · CUENTA</span>
+            <h1>{loading ? "Verificando tu correo" : apiResponse?.success ? "Correo confirmado" : "Confirma tu correo electrónico"}</h1>
+            <p className="verify-copy">{loading ? "Estamos comprobando el enlace de confirmación." : apiResponse?.message || "Confirma tu dirección para activar tu cuenta y comenzar a pujar."}</p>
+            {apiResponse?.success ? <Link to="/client/login" className="verify-primary">Ir al inicio de sesión</Link> : token ? <button className="verify-primary" type="button" onClick={handleVerify} disabled={loading}>
+              {loading ? "Confirmando…" : "Confirmar correo"}
+            </button> : <p className="verify-error">No encontramos un enlace válido. Solicita un nuevo correo de confirmación.</p>}
+            {apiResponse && !apiResponse.success && <p className="verify-error" role="alert">{apiResponse.message}</p>}
+            <Link className="verify-back" to="/">Volver al inicio</Link>
           </div>
-        ) : token ? (
-          <div className="container">
-            <img className="container-logo" src={getImg("svg", "logo", "svg")} alt="logo" />
-            <h2>Confirma tu correo electrónico</h2>
-
-            {/* Mostrar respuesta del servidor si existe */}
-            {apiResponse && (
-              <div className={`response-message ${apiResponse.success ? 'success' : 'error'}`}>
-                <p>¡{apiResponse.message}!</p>
-                {apiResponse.success && (
-                  <Link to="/auth/client/login" className="button full-primary">
-                    Ir al inicio de sesión
-                  </Link>
-                )}
-              </div>
-            )}
-
-            {/* Mostrar opciones de verificación solo si no está verificado */}
-            {(!verificationStatus && !apiResponse?.success) && (
-              <>
-                <BaseButton 
-                  classs={"button full-secondary"} 
-                  width={"100%"}
-                  height={"50px"}
-                  textLabel={true} 
-                  label={loading ? "Verificando..." : "Click para confirmar tu correo"} 
-                  handleClick={handleVerify}
-                  disabled={loading}
-                />
-              </>
-            )}
-            
-            <strong>{loading && !apiResponse ? "Cargando..." : ""}</strong>
-          </div>
-        ) : (
-          <div className="notfound">
-            <NotFound/>
-            <p>No se encontró el token de verificación</p>
-          </div>
-        )} 
       </div>
     </CodeVerify>
   );
@@ -218,39 +189,19 @@ const CodeVerify = styled.div`
     padding: 0;
 
 
-    .verify{
-      display: grid;
-      width: 100%;
-      height: 100%;
-      place-items: center;
-      padding: 50px;
-    }
-
-    .container{
-        display: grid;
-        width: 60%;
-        height: fit-content;
-       align-content: center;
-        justify-content: center;
-        text-align: center;
-        background: var(--bg-primary);
-        border-radius: 24px;
-        gap: 24px;
-        min-height: 100vh;
-        padding: 24px;
-        color: #F5F5F7;
-        margin: 0;
-
-        &-logo{
-            margin: auto;
-            filter: brightness(500%);
-            width: 180px;
-        }
-        p, strong{
-          word-break: break-all;
-          width: 100%;
-        }
-    }
+    background: radial-gradient(circle at 15% 15%, #433405 0, transparent 32%), #101216;
+    .verify { display: grid; width: 100%; min-height: 100vh; box-sizing: border-box; place-items: center; padding: 24px; }
+    .container { display: grid; justify-items: center; text-align: center; gap: 16px; width: min(100%, 460px); box-sizing: border-box; padding: 38px 34px; color: #f5f5f7; background: #1a1c22; border: 1px solid #30333b; border-top: 3px solid #ffc107; border-radius: 20px; box-shadow: 0 20px 70px #0006; }
+    .container-logo { width: 150px; max-width: 55%; height: auto; margin: 0 auto 4px; }
+    .verify-mark { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffc107; color: #17191e; font-size: 27px; font-weight: 800; }
+    .verify-eyebrow { font-size: 11px; letter-spacing: .14em; font-weight: 700; color: #a9abb2; }
+    .container h1 { margin: 0; font-size: clamp(22px, 5vw, 28px); line-height: 1.2; }
+    .verify-copy { max-width: 360px; color: #c0c2c9; line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
+    .verify-primary { display: inline-flex; justify-content: center; align-items: center; min-height: 46px; box-sizing: border-box; padding: 0 22px; border: 0; border-radius: 10px; background: #ffc107; color: #17191e; font: inherit; font-weight: 750; text-decoration: none; cursor: pointer; }
+    .verify-primary:disabled { opacity: .65; cursor: wait; }
+    .verify-back { color: #d4d5d9; font-size: 14px; }
+    .verify-error { color: #ffb4b4; margin: 0; line-height: 1.5; }
+    @media (max-width: 480px) { .verify { padding: 16px; } .container { padding: 30px 22px; } }
     .notfound{
         padding: 0;
         display: grid;

@@ -47,7 +47,7 @@ router.get('/account/email/verify-status/:token', async (req, res) => {
     connection = await connectionDB(); // Ahora obtendrá una conexión válida
     
     const [users] = await connection.execute(
-      'SELECT isVerified FROM users WHERE verificationToken = ? OR id = ?',
+      'SELECT id, isVerified FROM users WHERE verificationToken = ? OR id = ?',
       [req.params.token, req.params.token]
     );
     
