@@ -44,8 +44,8 @@ const createUser = async (req, res) => {
     // Hashea la contraseña
     const hashedPassword = await bcrypt.hash(req.body.password, 10);
 
-    // Verifica email y teléfono...
-    
+    await connection.beginTransaction();
+
     // Inserta el usuario con AMBOS identificadores
     const [result] = await connection.execute(
       `INSERT INTO users (
@@ -69,8 +69,6 @@ const createUser = async (req, res) => {
     );
 
     if (result.affectedRows > 0) {
-      let emailSent = true;
-      let emailError;
       try {
         await sendVerificationEmail({
           id: userId,
@@ -79,22 +77,27 @@ const createUser = async (req, res) => {
           verificationToken,
         });
       } catch (mailErr) {
-        emailSent = false;
-        emailError = mailErr.message;
+        await connection.rollback();
         console.error("Error enviando correo de verificación:", mailErr.code, mailErr.response || mailErr.message);
+        return res.status(502).json({
+          ok: false,
+          emailSent: false,
+          error: `No se pudo enviar el correo de verificación: ${mailErr.message}`,
+          msg: `No se pudo enviar el correo de verificación: ${mailErr.message}`,
+        });
       }
+
+      await connection.commit();
       await publish(req, [{ audience: "admin", kind: "user", title: "Nuevo cliente registrado", message: req.body.name + " " + req.body.lastname }]);
       
       res.status(201).json({
         id: userId,
-        emailSent,
-        ...(emailError ? { emailError } : {}),
-        message: emailSent
-          ? 'Usuario registrado. Por favor verifica tu correo.'
-          : 'Usuario registrado, pero no se pudo enviar el correo de verificación.',
+        emailSent: true,
+        message: 'Usuario registrado. Por favor verifica tu correo.',
       });
     }
   } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     console.error('Error en createUser:', error);
     res.status(500).json({ 
       error: "Error en el servidor",
