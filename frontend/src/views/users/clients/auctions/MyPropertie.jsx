@@ -63,6 +63,7 @@ export const MyPropertie = () => {
   const version = useRealtimeVersion();
   const [myAuctions, setMyAuctions] = useState({
     inProgress: [],
+    underReview: [],
     won: [],
     lost: [],
   });
@@ -82,6 +83,7 @@ export const MyPropertie = () => {
         if (grouped) {
           setMyAuctions({
             inProgress: grouped.inProgress || [],
+            underReview: grouped.underReview || [],
             won: grouped.won || [],
             lost: grouped.lost || [],
           });
@@ -120,7 +122,7 @@ export const MyPropertie = () => {
       label: "Subastas terminadas",
       content: (
         <AuctionTabList
-          items={[...myAuctions.won, ...myAuctions.lost]}
+          items={[...myAuctions.underReview, ...myAuctions.won, ...myAuctions.lost]}
           emptyText="Aún no tienes subastas terminadas."
           loading={loading}
           error={error}

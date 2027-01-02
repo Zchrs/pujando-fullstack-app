@@ -108,6 +108,21 @@ router.get("/admin/overview", validateJwtAdmin, databaseRequired, route(async (r
 router.get("/admin/closed", validateJwtAdmin, databaseRequired, route(async (req, res) => {
   res.json({ ok: true, auctions: await repository.closed() });
 }));
+router.get("/admin/revenue", validateJwtAdmin, databaseRequired, route(async (req, res) => {
+  res.json({ ok: true, revenue: await repository.revenueSummary() });
+}));
+router.get("/admin/review", validateJwtAdmin, databaseRequired, route(async (req, res) => {
+  res.json({ ok: true, auctions: await repository.reviewAuctions() });
+}));
+router.post("/:id/admin/finalize", validateJwtAdmin, databaseRequired, route(async (req, res) => {
+  const { auction } = await repository.finalizeAuction(req.params.id);
+  req.app.get("io")?.emit("auction:updated", { auction });
+  await publish(req, [
+    { audience: "clients", kind: "auction", title: "Subasta finalizada", message: auction.title },
+    { audience: "admin", kind: "auction", title: "Subasta finalizada", message: auction.title },
+  ]);
+  res.json({ ok: true, auction });
+}));
 router.post("/", validateJwtAdmin, databaseRequired, route(async (req, res) => {
   const auction = await repository.create(req.body);
   req.app.get("io")?.emit("auction:created", { auction });

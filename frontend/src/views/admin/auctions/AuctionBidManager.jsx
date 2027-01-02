@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { useRealtimeVersion } from "../../../hooks/useRealtimeVersion";
 import { MultiDropZone } from "../../../components/MultiDropZone";
+import { Tabs } from "../../../components/Tabs";
 import { normalizeAuctionImageUrl } from "../../../components/AuctionCard";
 import { BaseInput } from "../../../components/BaseInput";
 import { confirmAdminAction } from "../../../utils/confirmAdminAction";
@@ -36,7 +37,9 @@ export function AuctionBidManager() {
   const version = useRealtimeVersion();
   const [form, setForm] = useState(initial);
   const [closed, setClosed] = useState([]);
+  const [review, setReview] = useState([]);
   const [published, setPublished] = useState([]);
+  const [tabsKey, setTabsKey] = useState(0);
   const [editing, setEditing] = useState(null);
   const [termsLocked, setTermsLocked] = useState(false);
   const [message, setMessage] = useState("");
@@ -87,8 +90,12 @@ export function AuctionBidManager() {
         localStorage.getItem("tokenAdmin") ||
         sessionStorage.getItem("tokenAdmin");
       const options = { headers: { "x-token": token } };
-      const closedResponse = await axios.get(API + "/auctions/admin/closed", options);
+      const [closedResponse, reviewResponse] = await Promise.all([
+        axios.get(API + "/auctions/admin/closed", options),
+        axios.get(API + "/auctions/admin/review", options),
+      ]);
       setClosed(closedResponse.data.auctions);
+      setReview(reviewResponse.data.auctions);
     } catch {
       setMessage("No se pudieron cargar las subastas finalizadas.");
     }
@@ -118,6 +125,7 @@ export function AuctionBidManager() {
     const urls = a.images?.length ? a.images : a.image ? [a.image] : [];
     setImages([]); setCatalogImages(urls.map(url => ({ url }))); setCover(urls[0] || "");
     setUploadKey(k => k + 1); setUploadStatus("idle"); setMessage("");
+    setTabsKey((key) => key + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function change(e) {
@@ -175,7 +183,27 @@ export function AuctionBidManager() {
       setBusy(false);
     }
   }
-  return (
+  async function finalizeAuction(auction) {
+    const confirmed = await confirmAdminAction({
+      title: "¿Finalizar esta subasta?",
+      text: `${auction.title} · Se vendieron ${auction.soldBids} de ${auction.totalBids} pujas.`,
+      confirmText: "Finalizar subasta",
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await axios.post(API + "/auctions/" + auction.id + "/admin/finalize", {}, { headers });
+      setMessage("La subasta se finalizó correctamente.");
+      await Promise.all([load(), loadPublished()]);
+    } catch (err) {
+      setMessage(err.response?.data?.message || "No se pudo finalizar la subasta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const activeAuctions = published.filter((auction) => auction.status === "open");
+  const createContent = (
     <section className="bp-admin auction-create">
       <header className="auction-create-heading">
         <span>Gestión de subastas</span>
@@ -325,25 +353,70 @@ export function AuctionBidManager() {
           {editing != null && <button type="button" onClick={resetEditor}>Cancelar edición</button>}
         </aside>
       </form>
-      <section className="auction-published"><h2>Subastas publicadas</h2>
-        {published.length === 0 && <p>No hay subastas publicadas.</p>}
-        {published.map(a => <article key={a.id}><div><strong>{a.title}</strong>
-          <p>{a.category} · {a.status === "open" ? "Activa" : "Finalizada"}</p></div>
-          <button type="button" disabled={busy} onClick={() => editAuction(a)}>Editar</button></article>)}
-      </section>
-      <h2>Subastas finalizadas</h2>
-      <button type="button" onClick={load} disabled={busy}>
-        Actualizar
-      </button>
-      {closed.length === 0 && <p>Aún no hay subastas finalizadas.</p>}
-      {closed.map((a) => (
-        <article key={a.id}>
-          <strong>{a.title}</strong>
-          <p>
-            Ganador · {a.winnerId} · Precio final · {money(a.finalPrice)}
-          </p>
-        </article>
-      ))}
+    </section>
+  );
+  const tabs = [
+    { label: "Crear subasta", content: createContent },
+    {
+      label: "Subastas activas",
+      content: (
+        <section className="auction-published">
+          <header><h2>Subastas publicadas</h2><button type="button" onClick={loadPublished} disabled={busy}>Actualizar</button></header>
+          {activeAuctions.length === 0 && <p>No hay subastas activas publicadas.</p>}
+          {activeAuctions.map((auction) => (
+            <article key={auction.id}>
+              <div>
+                <strong>{auction.title}</strong>
+                <p>{auction.category} · {auction.soldBids || 0} de {auction.plan?.totalBids || 0} pujas vendidas</p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => editAuction(auction)}>Editar</button>
+            </article>
+          ))}
+        </section>
+      ),
+    },
+    {
+      label: "Subastas en revisión",
+      content: (
+        <section className="auction-published">
+          <header><h2>Subastas en revisión</h2><button type="button" onClick={load} disabled={busy}>Actualizar</button></header>
+          {review.length === 0 && <p>No hay subastas pendientes de revisión.</p>}
+          {review.map((auction) => (
+            <article key={auction.id}>
+              <div>
+                <strong>{auction.title}</strong>
+                <p>{auction.category} · {auction.soldBids} de {auction.totalBids} pujas vendidas</p>
+                <p>Precio final · {money(auction.finalPrice)}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => finalizeAuction(auction)}>Finalizar subasta</button>
+            </article>
+          ))}
+        </section>
+      ),
+    },
+    {
+      label: "Subastas finalizadas",
+      content: (
+        <section className="auction-published">
+          <header><h2>Subastas finalizadas</h2><button type="button" onClick={load} disabled={busy}>Actualizar</button></header>
+          {closed.length === 0 && <p>Aún no hay subastas finalizadas.</p>}
+          {closed.map((auction) => (
+            <article key={auction.id}>
+              <div>
+                <strong>{auction.title}</strong>
+                <p>Ganador · {auction.winnerId} · {auction.winnerBids} pujas</p>
+                <p>Precio final · {money(auction.finalPrice)}</p>
+              </div>
+            </article>
+          ))}
+        </section>
+      ),
+    },
+  ];
+
+  return (
+    <section className="bp-admin">
+      <Tabs key={tabsKey} tabs={tabs} />
       {message && <p role="status">{message}</p>}
     </section>
   );

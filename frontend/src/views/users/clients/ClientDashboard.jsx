@@ -298,6 +298,7 @@ export function ClientBidHistory({ history = false }) {
             content: <ActivityList
               items={[
                 ...(data.myAuctions?.inProgress || []),
+                ...(data.myAuctions?.underReview || []),
                 ...(data.myAuctions?.won || []),
                 ...(data.myAuctions?.lost || []),
               ]}

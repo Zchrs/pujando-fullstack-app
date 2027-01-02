@@ -203,7 +203,7 @@ async function applyConfirmedPurchase(connection, auction, entry) {
   auction.bids = (auction.bids || 0) + entry.quantity;
   auction.numericPrice += Number(entry.cost);
   auction.price = auction.currentPrice = formatCOP(auction.numericPrice);
-  if (auction.soldBids === auction.plan.totalBids) auction.status = "closed";
+  if (auction.soldBids === auction.plan.totalBids) auction.status = "review";
   return true;
 }
 
@@ -582,6 +582,43 @@ async function closed() {
   }
   return results;
 }
+async function reviewAuctions() {
+  const [rows] = await pool.query("SELECT id, payload FROM auctions ORDER BY id DESC");
+  return rows
+    .map(row => ({ ...decode(row), id: Number(row.id) }))
+    .filter(auction => auction.status === "review")
+    .map(auction => ({
+      id: auction.id,
+      title: auction.title,
+      category: auction.category,
+      image: auction.image,
+      soldBids: Number(auction.soldBids || 0),
+      totalBids: Number(auction.plan?.totalBids || 0),
+      finalPrice: Number(auction.numericPrice || 0),
+    }));
+}
+async function revenueSummary() {
+  const [[total]] = await pool.query("SELECT COALESCE(SUM(cost), 0) AS amount FROM auction_bid_reservations WHERE status = 'confirmed'");
+  const [auctions] = await pool.query("SELECT r.auction_id AS id, a.title AS label, SUM(r.cost) AS amount FROM auction_bid_reservations r JOIN auctions a ON a.id = r.auction_id WHERE r.status = 'confirmed' GROUP BY r.auction_id, a.title ORDER BY amount DESC LIMIT 12");
+  const [users] = await pool.query("SELECT r.user_id AS id, COALESCE(MAX(NULLIF(CONCAT_WS(' ', u.name, u.lastname), '')), MAX(JSON_UNQUOTE(JSON_EXTRACT(r.guest_details, '$.email'))), r.user_id) AS label, SUM(r.cost) AS amount FROM auction_bid_reservations r LEFT JOIN users u ON u.id = r.user_id WHERE r.status = 'confirmed' GROUP BY r.user_id ORDER BY amount DESC LIMIT 12");
+  const [bids] = await pool.query("SELECT s.slot_index + 1 AS position, SUM(s.unit_cost) AS amount FROM auction_bid_slots s JOIN auction_bid_reservations r ON r.id = s.reservation_id WHERE r.status = 'confirmed' GROUP BY s.slot_index ORDER BY s.slot_index LIMIT 20");
+  return { total: Number(total.amount), auctions: auctions.map(x => ({ ...x, amount: Number(x.amount) })), users: users.map(x => ({ ...x, amount: Number(x.amount) })), bids: bids.map(x => ({ label: `Puja ${x.position}`, amount: Number(x.amount) })) };
+}
+async function finalizeAuction(id) {
+  return transaction(id, async (connection, auction) => {
+    if (auction.status !== "review") fail("La subasta no está pendiente de revisión.", 409);
+    if (Number(auction.soldBids || 0) < Number(auction.plan.totalBids)) {
+      fail("Aún hay pujas disponibles para vender.", 409);
+    }
+    auction.status = "closed";
+    await refreshAuctionWinner(connection, auction);
+    await connection.execute(
+      "UPDATE auctions SET payload = ?, numeric_price = ? WHERE id = ?",
+      [JSON.stringify(auction), auction.numericPrice, id]
+    );
+    return {};
+  });
+}
 async function userActivity(userId) {
   const [totals] = await pool.execute(
     "SELECT COALESCE(SUM(quantity), 0) AS bids, COUNT(DISTINCT auction_id) AS auctions FROM auction_bid_reservations WHERE user_id = ? AND status = 'confirmed'", [userId]
@@ -623,6 +660,8 @@ async function userActivity(userId) {
     const totalCost = userCostMap.get(aId) || 0;
     const standingText = a.status === "closed"
       ? (isLeading ? `Ganaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}` : `Participaste con ${userBids} ${userBids === 1 ? "puja" : "pujas"}`)
+      : a.status === "review"
+        ? "Todas las pujas fueron vendidas. La subasta está en revisión."
       : (isLeading
         ? `Vas ganando la subasta con tus ${userBids} ${userBids === 1 ? "puja" : "pujas"}`
         : "Alguien te va ganando la subasta. ¡PUJA AHORA! y recupera el primer lugar para ganar el artículo.");
@@ -637,7 +676,7 @@ async function userActivity(userId) {
       totalCost,
       isLeading,
       standingText,
-      status: a.status === "closed" ? (isLeading ? "Ganada" : "Perdida") : "En curso",
+      status: a.status === "closed" ? (isLeading ? "Ganada" : "Perdida") : a.status === "review" ? "En revisión" : "En curso",
     };
   });
   return {
@@ -645,6 +684,7 @@ async function userActivity(userId) {
     wins: myAuctions.filter(a => a.status === "Ganada").length,
     myAuctions: {
       inProgress: myAuctions.filter(a => a.status === "En curso"),
+      underReview: myAuctions.filter(a => a.status === "En revisión"),
       won: myAuctions.filter(a => a.status === "Ganada"),
       lost: myAuctions.filter(a => a.status === "Perdida"),
       pending: pendingRows.map(row => {
@@ -734,4 +774,4 @@ async function adminOverview() {
       sold: a.soldBids || 0, total: a.plan.totalBids, status: a.status }))
   };
 }
-module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, extendPendingBoldReservation, reservationStatus, changeReservation, resolveBoldWebhook, reconcileBoldPayments, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, userActivity, adminOverview };
+module.exports = { list, get, quote, create, update, reserve, boldCheckout, saveBoldPaymentLink, pendingBoldPayments, extendPendingBoldReservation, reservationStatus, changeReservation, resolveBoldWebhook, reconcileBoldPayments, notifyGuestCredentials, computeAuctionWinner, reviews, recentSales, paymentHistory, allPayments, closed, reviewAuctions, finalizeAuction, revenueSummary, userActivity, adminOverview };

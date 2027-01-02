@@ -1,0 +1,48 @@
+.revenue-charts {
+  display: grid;
+  gap: 16px;
+  color: #EDEDEF;
+
+  > [role="alert"] {
+    color: #FF8A8A;
+  }
+}
+
+.revenue-total-card,
+.revenue-chart-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--secondary-semi-soft) !important;
+  border-radius: 14px;
+  background: transparent !important;
+}
+
+.revenue-total-card {
+  display: grid;
+  gap: 7px;
+
+  span,
+  small { color: #A9AFBA; }
+
+  strong {
+    color: #FFC107;
+    font-size: clamp(24px, 4vw, 36px);
+  }
+}
+
+.revenue-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+
+  @media (max-width: 850px) { grid-template-columns: 1fr; }
+}
+
+.revenue-chart-card {
+  overflow: hidden;
+  border: 1px solid var(--secondary-semi-soft) !important;
+  background: radial-gradient(circle at 86% 10%, rgba(21, 137, 162, 0.2), transparent 44%), linear-gradient(135deg, #102D43, #101923 75%);
+
+  h3 { margin: 0 0 12px; color: #F5F5F7; font-size: 16px; }
+  p { color: #A9AFBA; }
+}
