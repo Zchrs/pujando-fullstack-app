@@ -19,8 +19,8 @@
     padding: 4px;
     background: transparent;
     border-bottom: 1px solid var(secondary-semi-soft);
-    scrollbar-width: thin;
-    scrollbar-color: #454B57 transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     cursor: grab;
     user-select: none;
     touch-action: pan-x;
@@ -31,11 +31,13 @@
 
     &.dragging {
       cursor: grabbing;
-      scroll-behavior: auto;
+      scroll-behavior: none !important;
     }
 
     &::-webkit-scrollbar {
-      height: 5px;
+      display: none !important;
+      width: 0;
+      height: 0;
     }
 
     &::-webkit-scrollbar-track {
@@ -44,7 +46,7 @@
 
     &::-webkit-scrollbar-thumb {
       border-radius: 999px;
-      background: #454B57;
+      background: transparent !important;
     }
   }
 
