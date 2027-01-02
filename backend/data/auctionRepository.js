@@ -168,7 +168,7 @@ async function reserve(id, userId, quantity = 1, expectedTotal, guest = null) {
 }
 async function computeAuctionWinner(connection, auctionId) {
   const [rows] = await connection.execute(
-    "SELECT user_id, quantity, guest_details, COALESCE(resolved_at, created_at) AS paid_at FROM auction_bid_reservations WHERE auction_id = ? AND status = 'confirmed' ORDER BY paid_at ASC, id ASC",
+    "SELECT user_id, quantity, cost, highest_bid, guest_details, COALESCE(resolved_at, created_at) AS paid_at FROM auction_bid_reservations WHERE auction_id = ? AND status = 'confirmed' ORDER BY paid_at ASC, id ASC",
     [auctionId]
   );
   if (!rows.length) return null;
@@ -182,15 +182,21 @@ async function computeAuctionWinner(connection, auctionId) {
       userId: guest ? null : row.user_id,
       guest,
       totalBids: 0,
+      totalSpent: 0,
+      highestBidPrice: 0,
       lastPaidAt: row.paid_at,
     };
     current.totalBids += Number(row.quantity || 0);
+    current.totalSpent += Number(row.cost || 0);
+    current.highestBidPrice = Math.max(current.highestBidPrice, Number(row.highest_bid || 0));
     current.lastPaidAt = row.paid_at;
     totals.set(key, current);
   }
   let best = null;
   for (const entry of totals.values()) {
-    if (!best || entry.totalBids > best.totalBids) {
+    if (!best || entry.totalBids > best.totalBids ||
+        (entry.totalBids === best.totalBids && entry.totalSpent > best.totalSpent) ||
+        (entry.totalBids === best.totalBids && entry.totalSpent === best.totalSpent && entry.highestBidPrice > best.highestBidPrice)) {
       best = entry;
     }
   }
