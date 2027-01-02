@@ -12,7 +12,8 @@
     display: flex;
     flex-wrap: nowrap;
     gap: 6px;
-    width: fit-content;
+    width: 100%;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
     padding: 4px;
@@ -20,6 +21,18 @@
     border-bottom: 1px solid var(secondary-semi-soft);
     scrollbar-width: thin;
     scrollbar-color: #454B57 transparent;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-x;
+
+    @media (max-width: 620px) {
+  }
+
+
+    &.dragging {
+      cursor: grabbing;
+      scroll-behavior: auto;
+    }
 
     &::-webkit-scrollbar {
       height: 5px;

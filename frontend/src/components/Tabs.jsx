@@ -6,6 +6,9 @@ export const Tabs = ({ tabs, onTabChange }) => {
   const [activeTab, setActiveTab] = useState(tabs[0]?.label);
   const groupId = useId();
   const buttons = useRef([]);
+  const drag = useRef({ active: false, startX: 0, startScroll: 0, moved: false });
+  const suppressClick = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
   const activeIndex = Math.max(
     0,
     tabs.findIndex((tab) => tab.label === activeTab),
@@ -34,9 +37,35 @@ export const Tabs = ({ tabs, onTabChange }) => {
     e.preventDefault();
     select(next, true);
   }
+  function startDrag(e) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag.current = { active: true, startX: e.clientX, startScroll: e.currentTarget.scrollLeft, moved: false };
+    setIsDragging(true);
+  }
+  function moveDrag(e) {
+    if (!drag.current.active) return;
+    const distance = e.clientX - drag.current.startX;
+    if (Math.abs(distance) > 8) drag.current.moved = true;
+    e.currentTarget.scrollLeft = drag.current.startScroll - distance;
+  }
+  function stopDrag(e) {
+    if (!drag.current.active) return;
+    suppressClick.current = drag.current.moved;
+    drag.current.active = false;
+    setIsDragging(false);
+    if (suppressClick.current) window.setTimeout(() => { suppressClick.current = false; }, 0);
+  }
   return (
     <div className="pj-tabs">
-      <div className="pj-tabs__list" role="tablist" aria-label="Secciones">
+      <div
+        className={"pj-tabs__list" + (isDragging ? " dragging" : "")}
+        role="tablist"
+        aria-label="Secciones"
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={stopDrag}
+        onPointerCancel={stopDrag}
+        onPointerLeave={stopDrag}>
         {tabs.map((tab, index) => (
           <button
             key={tab.label}
@@ -53,7 +82,10 @@ export const Tabs = ({ tabs, onTabChange }) => {
               "pj-tabs__tab" + (index === activeIndex ? " active" : "")
             }
             onKeyDown={(e) => keyDown(e, index)}
-            onClick={() => select(index)}>
+            onClick={() => {
+              if (suppressClick.current) return;
+              select(index);
+            }}>
             <span className="pj-tabs__dot" aria-hidden="true" />
             {tab.label}
           </button>
